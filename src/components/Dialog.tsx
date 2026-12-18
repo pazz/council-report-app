@@ -13,7 +13,8 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
       ref={ref}
       className={'dialog' + (wide ? ' wide' : '')}
       aria-label={title}
-      onClose={(e) => e.target === e.currentTarget && onClose()}
+      // A close event can arrive late, after React (in development) has closed and reopened the dialog.
+      onClose={(e) => e.target === e.currentTarget && !e.currentTarget.open && onClose()}
     >
       <header>
         <h2>{title}</h2>

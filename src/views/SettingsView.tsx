@@ -13,15 +13,15 @@ export function SettingsView() {
 
   const backup = async () => {
     setStatus('Preparing backup…')
-    const json = await serialiseBackup({ spots: await db.spots.toArray(), sightings: await db.sightings.toArray() })
-    download(`council-report-backup-${new Date().toISOString().slice(0, 10)}.json`, json, 'application/json')
+    const blob = await serialiseBackup({ spots: await db.spots.toArray(), sightings: await db.sightings.toArray() })
+    download(`council-report-backup-${new Date().toLocaleDateString('en-CA')}.jsonl`, blob, blob.type)
     setStatus('')
   }
 
   const restore = async (file?: File) => {
     if (!file) return
     try {
-      const data = await parseBackup(await file.text())
+      const data = await parseBackup(file)
       if (
         !confirm(`Replace everything on this phone with ${data.sightings.length} sightings and ${data.spots.length} spots from the backup?`)
       )
@@ -67,7 +67,12 @@ export function SettingsView() {
         </button>
         <label className="button">
           Restore backup
-          <input type="file" accept="application/json,.json" hidden onChange={(e) => void restore(e.target.files?.[0])} />
+          <input
+            type="file"
+            accept=".jsonl,.json,application/json,application/x-ndjson"
+            hidden
+            onChange={(e) => void restore(e.target.files?.[0])}
+          />
         </label>
       </div>
       {status && <p role="status">{status}</p>}

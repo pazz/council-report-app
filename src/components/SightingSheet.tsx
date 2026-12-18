@@ -27,17 +27,17 @@ export function SightingSheet({ id, onClose }: { id: string; onClose: () => void
         Time
         <input
           type="datetime-local"
-          value={local(s.takenAt)}
+          defaultValue={local(s.takenAt)}
           onChange={(e) => e.target.value && update({ takenAt: new Date(e.target.value).toISOString() })}
         />
       </label>
       <label>
         Registration (optional)
-        <input value={s.reg ?? ''} autoCapitalize="characters" onChange={(e) => update({ reg: e.target.value })} />
+        <input defaultValue={s.reg ?? ''} autoCapitalize="characters" onChange={(e) => update({ reg: e.target.value })} />
       </label>
       <label>
         Note (optional)
-        <input value={s.note ?? ''} onChange={(e) => update({ note: e.target.value })} />
+        <input defaultValue={s.note ?? ''} onChange={(e) => update({ note: e.target.value })} />
       </label>
       <Place s={s} />
       <div className="row">

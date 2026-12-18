@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../data/db'
-import { addSighting } from '../data/store'
+import { addSighting, setLocation } from '../data/store'
 import { currentPosition } from '../lib/geo'
 import { shrink } from '../lib/image'
 import { photoInfo } from '../lib/time'
@@ -9,9 +9,15 @@ import { SightingSheet } from '../components/SightingSheet'
 import { Place } from '../components/Place'
 import { useObjectUrl } from '../lib/useObjectUrl'
 
+const GUESSED = 'Time guessed from the file date: check it.'
+
 export function CaptureView() {
-  const fix = useRef<Promise<GeolocationPosition | undefined>>(undefined)
+  const fix = useRef<Promise<GeolocationPosition | undefined>>(Promise.resolve(undefined))
   const [lastId, setLastId] = useState<string>()
+  // Ask for location (and warm up the GPS) when the screen opens, not when the camera covers the prompt.
+  useEffect(() => {
+    fix.current = currentPosition().catch(() => undefined)
+  }, [])
   const [open, setOpen] = useState(false)
   const [status, setStatus] = useState('')
   const last = useLiveQuery(() => (lastId ? db.sightings.get(lastId) : undefined), [lastId])
@@ -21,16 +27,26 @@ export function CaptureView() {
     return { open: all.filter((s) => !s.reportedAt.length).length, places: (await db.spots.count()) || 0 }
   })
 
+  // The photo is saved first; the position is added when it comes. Waiting for it before saving
+  // hung for good when Chrome's location prompt sat unanswered behind the camera.
   const take = async (file?: File) => {
     if (!file) return
     setStatus('Saving…')
+    let id: string
     try {
-      const [photo, pos] = await Promise.all([shrink(file), fix.current])
-      setLastId(await addSighting(photo, new Date(), pos?.coords.latitude, pos?.coords.longitude))
-      setStatus(pos ? '' : 'No GPS fix: set the location by hand.')
+      id = await addSighting(await shrink(file), new Date())
     } catch (e) {
       setStatus('Could not save the photo: ' + (e as Error).message)
+      return
     }
+    setLastId(id)
+    setStatus('Saved. Waiting for the GPS position…')
+    // The first request may have timed out while the camera was open: then ask once more.
+    const position = fix.current.then((p) => p ?? currentPosition().catch(() => undefined))
+    const pos = await Promise.race([position, new Promise<undefined>((r) => setTimeout(r, 30_000))])
+    if (!pos) return setStatus('No GPS position: open the photo and set its location on the map.')
+    setStatus('')
+    await setLocation([id], pos.coords.latitude, pos.coords.longitude)
   }
 
   const importFiles = async (files: File[]) => {
@@ -40,7 +56,7 @@ export function CaptureView() {
       setStatus(`Importing ${++n} of ${files.length}…`)
       try {
         const info = await photoInfo(file)
-        setLastId(await addSighting(await shrink(file), info.takenAt, info.lat, info.lon))
+        setLastId(await addSighting(await shrink(file), info.takenAt, info.lat, info.lon, info.guessed ? GUESSED : undefined))
       } catch (e) {
         setStatus(`Could not import ${file.name}: ${(e as Error).message}`)
         return
@@ -84,13 +100,14 @@ export function CaptureView() {
       {last && (
         <div className="card">
           <button type="button" className="thumb-img" onClick={() => setOpen(true)} aria-label="Open the last photo">
-            <img className="photo" src={url} alt="" />
+            <img className="photo preview" src={url} alt="" />
           </button>
           <Place s={last} />
           <label>
             Registration (optional)
             <input
-              value={last.reg ?? ''}
+              key={last.id}
+              defaultValue={last.reg ?? ''}
               autoCapitalize="characters"
               onChange={(e) => db.sightings.update(last.id, { reg: e.target.value })}
             />

@@ -38,25 +38,48 @@ test('photos at one place become a spot and a batch report', async ({ page }) =>
   await expect(page.getByText('2 unreported sightings, 0 spots')).toBeVisible()
 
   await page.getByRole('link', { name: 'Sightings', exact: true }).click()
-  await page
-    .getByRole('heading', { name: /Smithdown Road, L15 3JL \(2\)/ })
-    .getByRole('button', { name: 'select all' })
-    .click()
+  await expect(page.getByRole('heading', { name: 'Smithdown Road, L15 3JL (2)' })).toBeVisible()
+  await page.getByRole('button', { name: 'Select all' }).click()
   await page.getByRole('button', { name: 'Make spot' }).click()
 
-  await expect(page.getByRole('heading', { name: 'Report 2 unreported' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Report 2 of 2 unreported' })).toBeVisible()
   await expect(page.getByLabel('How and when restrictions are ignored')).toHaveValue(/I photographed 2 vehicles parked there\./)
+  await page.getByText('Spot details and councillors').click()
   await expect(page.getByLabel('Email the report to')).toHaveValue(/@liverpool\.gov\.uk/)
   await expect(page.getByLabel('Letter')).toHaveValue(/^Dear Councillor/)
 
   await page.getByRole('button', { name: 'Mark 2 as reported' }).click()
-  await expect(page.getByRole('heading', { name: 'Report 0 unreported' })).toBeVisible()
+  await expect(page.getByText('Nothing new to report.')).toBeVisible()
   await expect(page.getByText(/Reported 2 on \d{4}-\d\d-\d\d/)).toBeVisible()
 
   // A later photo at the same place joins the spot by itself.
   await page.getByRole('link', { name: 'Capture', exact: true }).click()
   await takePhoto(page)
   await expect(page.getByRole('link', { name: 'Smithdown Road, L15 3JL' })).toBeVisible()
+})
+
+test('tapping a photo selects it; the ⓘ button opens it', async ({ page }) => {
+  await start(page)
+  await takePhoto(page)
+  await page.getByRole('link', { name: 'Sightings', exact: true }).click()
+  const tile = page.getByRole('button', { name: /^Select \d/ })
+  await tile.click()
+  await expect(tile).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('1 selected')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('button', { name: /^Open sighting / }).click()
+  await expect(page.getByRole('dialog', { name: 'Sighting' })).toBeVisible()
+})
+
+test('a photo is saved even when the GPS never answers', async ({ page }) => {
+  // As on Android while Chrome's location prompt sits behind the camera: no answer at all.
+  await page.addInitScript(() => {
+    navigator.geolocation.getCurrentPosition = () => {}
+  })
+  await start(page)
+  await takePhoto(page)
+  await expect(page.getByText('Saved. Waiting for the GPS position…')).toBeVisible()
+  await expect(page.getByText('1 unreported sighting, 0 spots')).toBeVisible()
 })
 
 test('an imported still takes its time from the file name and its place from the map', async ({ page }) => {

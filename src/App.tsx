@@ -30,7 +30,7 @@ export default function App() {
         {page === 'sightings' ? (
           <SightingsView />
         ) : page === 'spot' && arg ? (
-          <SpotView id={arg} />
+          <SpotView key={arg} id={arg} />
         ) : page === 'settings' ? (
           <SettingsView />
         ) : (

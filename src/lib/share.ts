@@ -1,19 +1,22 @@
 import { download } from './download'
 
-// Hands files (and text) to another app through the share sheet, or saves them where sharing is missing.
-// Returns false if the user cancelled.
-export async function shareFiles(files: File[], text?: { title?: string; text?: string }): Promise<boolean> {
-  if (navigator.canShare?.({ files })) {
+// Chrome refuses a share of more than 10 files (or 50 MB); bigger batches are saved instead.
+const MAX_SHARED_FILES = 10
+
+// Hands files (and text) to another app through the share sheet. When that is impossible the
+// files are saved to Downloads, and any text is still shared on its own.
+export async function shareFiles(files: File[], text?: { title?: string; text?: string }): Promise<'shared' | 'saved' | 'cancelled'> {
+  if (files.length <= MAX_SHARED_FILES && navigator.canShare?.({ files })) {
     try {
       await navigator.share({ files, ...text })
-      return true
+      return 'shared'
     } catch (e) {
-      if ((e as Error).name === 'AbortError') return false
-      throw e
+      if ((e as Error).name === 'AbortError') return 'cancelled'
     }
   }
   for (const f of files) download(f.name, f, f.type)
-  return true
+  if (text && navigator.share) await navigator.share(text).catch(() => {})
+  return 'saved'
 }
 
 export const copy = (text: string) => navigator.clipboard.writeText(text)

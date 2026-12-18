@@ -15,38 +15,65 @@ async function toDataUrl(blob: Blob): Promise<string> {
   return `data:${blob.type};base64,${btoa(binary)}`
 }
 
-export async function serialiseBackup({ spots, sightings }: Backup): Promise<string> {
-  const encoded = await Promise.all(sightings.map(async (s) => ({ ...s, photo: await toDataUrl(s.photo) })))
-  return JSON.stringify({ format: BACKUP_FORMAT, version: 1, exportedAt: new Date().toISOString(), spots, sightings: encoded })
+// One JSON record per line, each turned into a Blob at once: hundreds of photos never sit in
+// one giant string, which a phone's browser could not hold.
+export async function serialiseBackup({ spots, sightings }: Backup): Promise<Blob> {
+  const line = (record: unknown) => new Blob([JSON.stringify(record) + '\n'])
+  const parts = [line({ format: BACKUP_FORMAT, version: 2, exportedAt: new Date().toISOString() }), ...spots.map((spot) => line({ spot }))]
+  for (const s of sightings) parts.push(line({ sighting: { ...s, photo: await toDataUrl(s.photo) } }))
+  return new Blob(parts, { type: 'application/x-ndjson' })
+}
+
+async function* lines(file: Blob) {
+  const reader = file.stream().pipeThrough(new TextDecoderStream()).getReader()
+  let rest = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    const parts = (rest + value).split('\n')
+    rest = parts.pop()!
+    yield* parts
+  }
+  if (rest) yield rest
 }
 
 const isText = (v: unknown): v is string => typeof v === 'string' && v.length > 0
 const isNum = (v: unknown) => v === undefined || Number.isFinite(v)
 
-// Checks the whole file before anything is restored. Throws a readable error.
-export async function parseBackup(json: string): Promise<Backup> {
-  let data
+// Reads and checks the whole file before anything is restored. Throws a readable error.
+// Also reads version 1, which was a single JSON object holding both lists.
+export async function parseBackup(file: Blob): Promise<Backup> {
+  const spots: Spot[] = []
+  const raw: (Sighting & { photo: string })[] = []
+  let header
   try {
-    data = JSON.parse(json)
+    for await (const text of lines(file)) {
+      if (!text.trim()) continue
+      const record = JSON.parse(text)
+      if (!header) header = record
+      if (record.spot) spots.push(record.spot)
+      if (record.sighting) raw.push(record.sighting)
+      if (Array.isArray(record.spots)) spots.push(...record.spots)
+      if (Array.isArray(record.sightings)) raw.push(...record.sightings)
+    }
   } catch {
-    throw new Error('That file is not valid JSON.')
-  }
-  if (data?.format !== BACKUP_FORMAT || !Array.isArray(data.spots) || !Array.isArray(data.sightings))
     throw new Error('That file is not a backup from this app.')
+  }
+  if (header?.format !== BACKUP_FORMAT) throw new Error('That file is not a backup from this app.')
+
   const spotIds = new Set<string>()
-  for (const [i, p] of (data.spots as Spot[]).entries()) {
-    if (!isText(p.id) || !Number.isFinite(p.lat) || !Number.isFinite(p.lon) || !Number.isFinite(p.radius))
+  for (const [i, p] of spots.entries()) {
+    if (!isText(p?.id) || !Number.isFinite(p.lat) || !Number.isFinite(p.lon) || !Number.isFinite(p.radius))
       throw new Error(`Spot ${i + 1} in the backup is damaged.`)
     spotIds.add(p.id)
   }
-  const sightings: Sighting[] = await Promise.all(
-    (data.sightings as (Sighting & { photo: string })[]).map(async (s, i) => {
-      const bad = () => new Error(`Sighting ${i + 1} in the backup is damaged.`)
-      if (!isText(s.id) || isNaN(Date.parse(s.takenAt)) || !isNum(s.lat) || !isNum(s.lon) || !Array.isArray(s.reportedAt)) throw bad()
-      if (s.spotId !== undefined && !spotIds.has(s.spotId)) throw bad()
-      if (!isText(s.photo) || !s.photo.startsWith('data:image/')) throw bad()
-      return { ...s, photo: await (await fetch(s.photo)).blob() }
-    }),
-  )
-  return { spots: data.spots, sightings }
+  const sightings: Sighting[] = []
+  for (const [i, s] of raw.entries()) {
+    const bad = new Error(`Sighting ${i + 1} in the backup is damaged.`)
+    if (!isText(s?.id) || isNaN(Date.parse(s.takenAt)) || !isNum(s.lat) || !isNum(s.lon) || !Array.isArray(s.reportedAt)) throw bad
+    if (s.spotId !== undefined && !spotIds.has(s.spotId)) throw bad
+    if (!isText(s.photo) || !s.photo.startsWith('data:image/')) throw bad
+    sightings.push({ ...s, photo: await (await fetch(s.photo)).blob() })
+  }
+  return { spots, sightings }
 }

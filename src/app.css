@@ -94,14 +94,6 @@ label.big {
   font-size: 1.2rem;
   margin: 12px 0;
 }
-button.link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-primary);
-  font-size: 0.85rem;
-  text-decoration: underline;
-}
 button.icon {
   border: 0;
   background: none;
@@ -171,20 +163,14 @@ button.icon {
 .thumb.reported img {
   opacity: 0.6;
 }
-.thumb input {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 26px;
-  height: 26px;
-  margin: 0;
-}
 .thumb-img {
+  position: relative;
   display: block;
   width: 100%;
   padding: 0;
   border: 0;
-  background: none;
+  border-radius: 0;
+  background: var(--color-surface-alt);
 }
 .thumb-img img {
   display: block;
@@ -192,10 +178,74 @@ button.icon {
   aspect-ratio: 4 / 3;
   object-fit: cover;
 }
+/* The selection mark: drawn on the picture, the whole picture is the target. */
+.tick {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.35);
+  color: transparent;
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+}
+.thumb.selected .tick {
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+}
+.thumb-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
 .thumb-label {
-  display: block;
-  padding: 2px 4px;
+  padding: 2px 6px;
   font-size: 0.75rem;
+}
+.thumb-info {
+  min-width: 44px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 1.25rem;
+  color: var(--color-primary);
+}
+.photo.preview {
+  max-height: 35vh;
+}
+.group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 16px;
+}
+.group-head h3 {
+  margin: 0;
+}
+button.small {
+  padding: 8px 12px;
+  font-size: 0.85rem;
+}
+details {
+  margin: 20px 0;
+  padding: 4px 12px;
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+}
+summary {
+  padding: 10px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+section.selecting {
+  padding-bottom: 72px;
 }
 .actions {
   position: fixed;
@@ -204,12 +254,16 @@ button.icon {
   bottom: var(--nav-height);
   z-index: 10;
   display: flex;
-  flex-wrap: wrap;
   gap: 6px;
   align-items: center;
   padding: 8px 12px;
   background: var(--color-surface-alt);
   border-top: 1px solid var(--color-border);
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.actions > * {
+  flex: none;
 }
 .tabs {
   position: fixed;

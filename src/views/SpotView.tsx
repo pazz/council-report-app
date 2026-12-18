@@ -22,6 +22,7 @@ export function SpotView({ id }: { id: string }) {
 
   const update = (changes: Partial<Spot>) => db.spots.update(id, changes)
   const unreported = sightings.filter((s) => !s.reportedAt.length)
+  const reported = sightings.filter((s) => s.reportedAt.length)
   const batch = unreported.filter((s) => !excluded.has(s.id))
   const councillors = councillorsFor(spot.ward)
   const toggle = (sid: string) => setExcluded((old) => new Set(old.has(sid) ? [...old].filter((x) => x !== sid) : [...old, sid]))
@@ -33,80 +34,35 @@ export function SpotView({ id }: { id: string }) {
       <p>
         <a href="#/sightings">← Sightings</a>
       </p>
-      <label>
-        Spot name
-        <input value={spot.name} onChange={(e) => update({ name: e.target.value })} />
-      </label>
-      <div className="row">
-        <label>
-          Street
-          <input value={spot.street} onChange={(e) => update({ street: e.target.value })} />
-        </label>
-        <label>
-          Postcode
-          <input value={spot.postcode} onChange={(e) => update({ postcode: e.target.value.toUpperCase() })} />
-        </label>
-        <label>
-          Radius (m)
-          <input
-            type="number"
-            min={10}
-            value={spot.radius}
-            onChange={(e) =>
-              +e.target.value > 0 && update({ radius: +e.target.value }).then(() => claimNearby({ ...spot, radius: +e.target.value }))
-            }
-          />
-        </label>
-      </div>
+      <h1>{spot.name}</h1>
       <p className="hint">
-        Ward: {spot.ward || 'unknown'} · Council: {spot.council || 'unknown'}
+        {sightings.length} sighting{sightings.length === 1 ? '' : 's'}
+        {sightings[0] && ` since ${new Date(sightings[0].takenAt).toLocaleDateString('en-GB')}`}, {unreported.length} unreported.
+        {[...reports].map(([d, n]) => ` Reported ${n} on ${d}.`).join('')}
       </p>
       {spot.council && spot.council !== 'Liverpool' && <p className="warn">This spot is in {spot.council}, not Liverpool.</p>}
-      <p>
-        {sightings.length} sightings since {sightings[0] ? new Date(sightings[0].takenAt).toLocaleDateString('en-GB') : '–'},{' '}
-        {unreported.length} unreported.
-        {[...reports].map(([d, n]) => (
-          <span key={d}>
-            {' '}
-            Reported {n} on {d}.
-          </span>
-        ))}
-      </p>
 
-      <h2>Ward councillors</h2>
-      {councillors.length ? (
-        <ul>
-          {councillors.map((c) => (
-            <li key={c.email}>
-              {c.name} ({c.party}), {c.email}
-            </li>
-          ))}
-        </ul>
+      {unreported.length === 0 ? (
+        <p>Nothing new to report. New photos taken within {spot.radius} m join this spot by themselves.</p>
       ) : (
-        <p className="hint">
-          No councillors found for this ward. Find them at{' '}
-          <a href="https://councillors.liverpool.gov.uk/mgMemberIndex.aspx">councillors.liverpool.gov.uk</a> and enter their addresses
-          below.
-        </p>
+        <>
+          <h2>
+            Report {batch.length} of {unreported.length} unreported
+          </h2>
+          <p className="hint">Tap photos to leave them out; ⓘ opens one.</p>
+          <div className="grid">
+            {unreported.map((s) => (
+              <Thumb key={s.id} s={s} selected={!excluded.has(s.id)} onSelect={() => toggle(s.id)} onOpen={() => setOpenId(s.id)} />
+            ))}
+          </div>
+        </>
       )}
-      <label>
-        Email the report to
-        <input
-          value={spot.recipients || councillors.map((c) => c.email).join(', ')}
-          onChange={(e) => update({ recipients: e.target.value })}
-          inputMode="email"
-        />
-      </label>
-
-      <h2>Report {batch.length} unreported</h2>
-      <div className="grid">
-        {unreported.map((s) => (
-          <Thumb key={s.id} s={s} selected={!excluded.has(s.id)} onSelect={() => toggle(s.id)} onOpen={() => setOpenId(s.id)} />
-        ))}
-      </div>
       {batch.length > 0 && (
         <Report
-          key={batch.map((s) => s.id).join()}
+          // Rebuilt (dropping hand edits) whenever anything the draft is made from changes.
+          key={[spot.name, spot.street, spot.postcode, sightings.length, ...batch.map((s) => `${s.id}/${s.reg ?? ''}/${s.takenAt}`)].join(
+            '|',
+          )}
           spot={spot}
           batch={batch}
           all={sightings}
@@ -114,21 +70,83 @@ export function SpotView({ id }: { id: string }) {
         />
       )}
 
-      <h2>Already reported</h2>
-      <div className="grid">
-        {sightings
-          .filter((s) => s.reportedAt.length)
-          .map((s) => (
-            <Thumb key={s.id} s={s} onOpen={() => setOpenId(s.id)} />
-          ))}
-      </div>
-      <button
-        type="button"
-        className="danger"
-        onClick={() => confirm('Delete this spot? Its photos are kept.') && deleteSpot(id).then(() => (location.hash = '#/sightings'))}
-      >
-        Delete spot
-      </button>
+      {reported.length > 0 && (
+        <details>
+          <summary>Already reported ({reported.length})</summary>
+          <div className="grid">
+            {reported.map((s) => (
+              <Thumb key={s.id} s={s} onOpen={() => setOpenId(s.id)} />
+            ))}
+          </div>
+        </details>
+      )}
+
+      <details>
+        <summary>Spot details and councillors</summary>
+        <label>
+          Spot name
+          <input defaultValue={spot.name} onChange={(e) => update({ name: e.target.value })} />
+        </label>
+        <div className="row">
+          <label>
+            Street
+            <input defaultValue={spot.street} onChange={(e) => update({ street: e.target.value })} />
+          </label>
+          <label>
+            Postcode
+            <input
+              defaultValue={spot.postcode}
+              autoCapitalize="characters"
+              onChange={(e) => update({ postcode: e.target.value.toUpperCase() })}
+            />
+          </label>
+          <label>
+            Radius (m)
+            <input
+              type="number"
+              min={10}
+              defaultValue={spot.radius}
+              onChange={(e) =>
+                +e.target.value > 0 && update({ radius: +e.target.value }).then(() => claimNearby({ ...spot, radius: +e.target.value }))
+              }
+            />
+          </label>
+        </div>
+        <p className="hint">
+          Ward: {spot.ward || 'unknown'} · Council: {spot.council || 'unknown'}
+        </p>
+        <h3>Ward councillors</h3>
+        {councillors.length ? (
+          <ul>
+            {councillors.map((c) => (
+              <li key={c.email}>
+                {c.name} ({c.party}), {c.email}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="hint">
+            No councillors found for this ward. Find them at{' '}
+            <a href="https://councillors.liverpool.gov.uk/mgMemberIndex.aspx">councillors.liverpool.gov.uk</a> and enter their addresses
+            below.
+          </p>
+        )}
+        <label>
+          Email the report to
+          <input
+            defaultValue={spot.recipients || councillors.map((c) => c.email).join(', ')}
+            onChange={(e) => update({ recipients: e.target.value })}
+            inputMode="email"
+          />
+        </label>
+        <button
+          type="button"
+          className="danger"
+          onClick={() => confirm('Delete this spot? Its photos are kept.') && deleteSpot(id).then(() => (location.hash = '#/sightings'))}
+        >
+          Delete spot
+        </button>
+      </details>
       {openId && <SightingSheet id={openId} onClose={() => setOpenId(undefined)} />}
     </section>
   )
@@ -151,6 +169,8 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
     setTimeout(() => setNote(''), 2500)
   }
   const fail = (e: Error) => done('Could not share: ' + e.message)
+  const report = (how: 'shared' | 'saved' | 'cancelled') =>
+    how === 'saved' && done(`The ${batch.length} photos are in Downloads: attach them from there.`)
 
   return (
     <div className="report">
@@ -171,7 +191,7 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
       )}
       <ol className="steps">
         <li>
-          <button type="button" onClick={() => shareFiles(files()).then((ok) => ok && done('Photos ready'), fail)}>
+          <button type="button" onClick={() => shareFiles(files()).then(report, fail)}>
             Save the {batch.length} photos
           </button>{' '}
           so the form can attach them.
@@ -203,7 +223,7 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
         <button
           type="button"
           className="primary"
-          onClick={() => shareFiles(files(), { title: text.subject, text: text.letter }).then((ok) => ok && done('Shared'), fail)}
+          onClick={() => shareFiles(files(), { title: text.subject, text: text.letter }).then(report, fail)}
         >
           Share letter with photos
         </button>

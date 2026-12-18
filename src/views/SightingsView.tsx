@@ -32,7 +32,7 @@ export function SightingsView() {
   }
 
   return (
-    <section>
+    <section className={selected.size ? 'selecting' : undefined}>
       <h1>Sightings</h1>
       <h2>Spots</h2>
       {spots.length === 0 && <p className="hint">No spots yet. Select photos below and press “Make spot”.</p>}
@@ -53,15 +53,17 @@ export function SightingsView() {
         })}
       </ul>
       <h2>Not in a spot</h2>
-      {loose.length === 0 && <p className="hint">Nothing here.</p>}
+      {loose.length === 0 ? <p className="hint">Nothing here.</p> : <p className="hint">Tap photos to select them; ⓘ opens one.</p>}
       {[...groups].map(([name, list]) => (
         <div key={name}>
-          <h3>
-            {name} ({list.length}){' '}
-            <button type="button" className="link" onClick={() => setSelected(new Set([...selected, ...list.map((s) => s.id)]))}>
-              select all
+          <div className="group-head">
+            <h3>
+              {name} ({list.length})
+            </h3>
+            <button type="button" className="small" onClick={() => setSelected(new Set([...selected, ...list.map((s) => s.id)]))}>
+              Select all
             </button>
-          </h3>
+          </div>
           <div className="grid">
             {list.map((s) => (
               <Thumb key={s.id} s={s} selected={selected.has(s.id)} onSelect={() => toggle(s.id)} onOpen={() => setOpenId(s.id)} />

@@ -3,9 +3,9 @@ import { generateId } from '../lib/id'
 import { locate, nearestSpot } from '../lib/geo'
 import type { Sighting, Spot } from '../types'
 
-export async function addSighting(photo: Blob, takenAt: Date, lat?: number, lon?: number): Promise<string> {
+export async function addSighting(photo: Blob, takenAt: Date, lat?: number, lon?: number, note?: string): Promise<string> {
   const id = generateId()
-  await db.sightings.add({ id, photo, takenAt: takenAt.toISOString(), lat, lon, reportedAt: [], createdAt: new Date().toISOString() })
+  await db.sightings.add({ id, photo, takenAt: takenAt.toISOString(), lat, lon, note, reportedAt: [], createdAt: new Date().toISOString() })
   navigator.storage?.persist?.().catch(() => {})
   // Not awaited: the street look-up can take a while and the next photo should not wait for it.
   if (lat !== undefined && lon !== undefined) void setLocation([id], lat, lon)
@@ -79,7 +79,7 @@ export async function deleteSpot(id: string): Promise<void> {
 }
 
 export async function markReported(ids: string[]): Promise<void> {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = new Date().toLocaleDateString('en-CA') // local YYYY-MM-DD; toISOString would give the UTC date
   await db.sightings
     .where('id')
     .anyOf(ids)

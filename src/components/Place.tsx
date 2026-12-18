@@ -11,8 +11,8 @@ export function Place({ s }: { s: Sighting }) {
       {s.street ? [s.street, s.postcode].filter(Boolean).join(', ') : 'Looking up the street…'}
       {spot && (
         <>
-          {' · '}
-          <a href={'#/spot/' + spot.id}>{spot.name}</a>
+          <br />
+          Spot: <a href={'#/spot/' + spot.id}>{spot.name}</a>
         </>
       )}
       {s.council && s.council !== 'Liverpool' && (

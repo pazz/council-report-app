@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { readExif, timeFromName } from './time'
+import { photoInfo, readExif, timeFromName } from './time'
 
 test('times from dashcam-stills and DC-1 file names', () => {
   expect(timeFromName('2026-03-04_08-15-02.jpg')).toEqual(new Date(2026, 2, 4, 8, 15, 2))
@@ -52,6 +52,13 @@ test('readExif finds the time and GPS position', () => {
   expect(exif.takenAt).toEqual(new Date(2026, 2, 4, 8, 15, 2))
   expect(exif.lat).toBeCloseTo(53.4)
   expect(exif.lon).toBeCloseTo(-2.99)
+})
+
+test('photoInfo says when the time is only the file date', async () => {
+  const named = await photoInfo(new File(['x'], '2026-03-04_08-15-02.jpg', { lastModified: 0 }))
+  expect(named).toMatchObject({ takenAt: new Date(2026, 2, 4, 8, 15, 2), guessed: false })
+  const plain = await photoInfo(new File(['x'], 'IMG-WA0001.jpg', { lastModified: 1_700_000_000_000 }))
+  expect(plain).toMatchObject({ takenAt: new Date(1_700_000_000_000), guessed: true })
 })
 
 test('readExif ignores non-JPEG data', () => {

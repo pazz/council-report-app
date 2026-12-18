@@ -5,6 +5,7 @@ export interface PhotoInfo {
   takenAt: Date
   lat?: number
   lon?: number
+  guessed: boolean // no time in the name or EXIF: the file date may be when it was copied
 }
 
 const NAMES = [/(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)-(\d\d)/, /(?:^|\D)(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)_\d+[AB]?/]
@@ -74,5 +75,6 @@ function readTiff(v: DataView, t: number) {
 
 export async function photoInfo(file: File): Promise<PhotoInfo> {
   const exif = readExif(await file.slice(0, 128 * 1024).arrayBuffer())
-  return { takenAt: timeFromName(file.name) ?? exif.takenAt ?? new Date(file.lastModified), lat: exif.lat, lon: exif.lon }
+  const known = timeFromName(file.name) ?? exif.takenAt
+  return { takenAt: known ?? new Date(file.lastModified), lat: exif.lat, lon: exif.lon, guessed: !known }
 }
