@@ -1,0 +1,16 @@
+import { expect, test } from 'vitest'
+import { distance, nearestSpot } from './geo'
+import type { Spot } from '../types'
+
+const spot = (id: string, lat: number, lon: number, radius = 50) => ({ id, lat, lon, radius }) as Spot
+
+test('distance is about right for 100 m north', () => {
+  expect(distance(53.4, -2.9, 53.4009, -2.9)).toBeCloseTo(100, -1)
+})
+
+test('nearestSpot picks the closest spot that covers the point', () => {
+  const spots = [spot('a', 53.4, -2.9), spot('b', 53.4003, -2.9), spot('c', 53.5, -2.9, 100_000)]
+  expect(nearestSpot(53.40025, -2.9, spots)?.id).toBe('b')
+  expect(nearestSpot(53.45, -2.9, spots)?.id).toBe('c')
+  expect(nearestSpot(53.4, -2.9, [spot('far', 53.41, -2.9)])).toBeUndefined()
+})

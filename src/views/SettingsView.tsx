@@ -1,0 +1,83 @@
+import { useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '../data/db'
+import { parseBackup, serialiseBackup } from '../data/backup'
+import { download } from '../lib/download'
+import { readPref, writePref } from '../lib/prefs'
+
+export function SettingsView() {
+  const [name, setName] = useState(readPref('name'))
+  const [email, setEmail] = useState(readPref('email'))
+  const [status, setStatus] = useState('')
+  const usage = useLiveQuery(() => navigator.storage?.estimate?.() ?? Promise.resolve(undefined))
+
+  const backup = async () => {
+    setStatus('Preparing backup…')
+    const json = await serialiseBackup({ spots: await db.spots.toArray(), sightings: await db.sightings.toArray() })
+    download(`council-report-backup-${new Date().toISOString().slice(0, 10)}.json`, json, 'application/json')
+    setStatus('')
+  }
+
+  const restore = async (file?: File) => {
+    if (!file) return
+    try {
+      const data = await parseBackup(await file.text())
+      if (
+        !confirm(`Replace everything on this phone with ${data.sightings.length} sightings and ${data.spots.length} spots from the backup?`)
+      )
+        return
+      await db.transaction('rw', db.spots, db.sightings, async () => {
+        await db.spots.clear()
+        await db.sightings.clear()
+        await db.spots.bulkAdd(data.spots)
+        await db.sightings.bulkAdd(data.sightings)
+      })
+      setStatus('Restored.')
+    } catch (e) {
+      setStatus((e as Error).message)
+    }
+  }
+
+  return (
+    <section>
+      <h1>Settings</h1>
+      <p className="hint">Used only to fill in the council form and to sign letters. They stay on this phone.</p>
+      <label>
+        Your name
+        <input value={name} autoComplete="name" onChange={(e) => (setName(e.target.value), writePref('name', e.target.value))} />
+      </label>
+      <label>
+        Your email
+        <input
+          type="email"
+          value={email}
+          autoComplete="email"
+          onChange={(e) => (setEmail(e.target.value), writePref('email', e.target.value))}
+        />
+      </label>
+
+      <h2>Backup</h2>
+      <p className="hint">
+        Photos live only in this browser. Clearing site data, or uninstalling the browser, deletes them.
+        {usage?.usage !== undefined && ` In use: ${Math.round(usage.usage / 1e6)} MB.`}
+      </p>
+      <div className="row">
+        <button type="button" onClick={() => void backup()}>
+          Download backup
+        </button>
+        <label className="button">
+          Restore backup
+          <input type="file" accept="application/json,.json" hidden onChange={(e) => void restore(e.target.files?.[0])} />
+        </label>
+      </div>
+      {status && <p role="status">{status}</p>}
+
+      <h2>About</h2>
+      <p className="hint">
+        Look-ups send only a position to OpenStreetMap (street) and postcodes.io (postcode and ward). Nothing is sent to the council or to
+        councillors until you do it yourself. Source:{' '}
+        <a href="https://github.com/pazz/council-report-app">github.com/pazz/council-report-app</a>
+      </p>
+    </section>
+  )
+}

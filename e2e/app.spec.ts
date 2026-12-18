@@ -1,0 +1,73 @@
+import { expect, test, type Page } from '@playwright/test'
+
+// A 2x3 PNG standing in for every photo.
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAFElEQVR4nGOcVhHFwMDAxMDAgKAAG0gBbglfL4oAAAAASUVORK5CYII=',
+  'base64',
+)
+const photo = (name: string) => ({ name, mimeType: 'image/png', buffer: PNG })
+
+test.use({ geolocation: { latitude: 53.3925, longitude: -2.9405 }, permissions: ['geolocation'] })
+
+// No test touches the network: look-ups and map tiles come from fixtures.
+async function start(page: Page) {
+  const cors = { 'access-control-allow-origin': '*' }
+  await page.route('https://nominatim.openstreetmap.org/**', (r) =>
+    r.fulfill({ headers: cors, json: { address: { road: 'Smithdown Road' } } }),
+  )
+  await page.route('https://api.postcodes.io/**', (r) =>
+    r.fulfill({ headers: cors, json: { result: [{ postcode: 'L15 3JL', admin_ward: 'Greenbank Park', admin_district: 'Liverpool' }] } }),
+  )
+  await page.route('https://tile.openstreetmap.org/**', (r) => r.fulfill({ contentType: 'image/png', body: PNG }))
+  page.on('dialog', (d) => d.accept())
+  await page.goto('/')
+}
+
+async function takePhoto(page: Page) {
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByText('Take photo').click()
+  await (await chooser).setFiles(photo('camera.png'))
+}
+
+test('photos at one place become a spot and a batch report', async ({ page }) => {
+  await start(page)
+  await takePhoto(page)
+  await expect(page.getByText('Smithdown Road, L15 3JL')).toBeVisible()
+  await page.getByLabel('Registration (optional)').fill('ab12 cde')
+  await takePhoto(page)
+  await expect(page.getByText('2 unreported sightings, 0 spots')).toBeVisible()
+
+  await page.getByRole('link', { name: 'Sightings', exact: true }).click()
+  await page
+    .getByRole('heading', { name: /Smithdown Road, L15 3JL \(2\)/ })
+    .getByRole('button', { name: 'select all' })
+    .click()
+  await page.getByRole('button', { name: 'Make spot' }).click()
+
+  await expect(page.getByRole('heading', { name: 'Report 2 unreported' })).toBeVisible()
+  await expect(page.getByLabel('How and when restrictions are ignored')).toHaveValue(/I photographed 2 vehicles parked there\./)
+  await expect(page.getByLabel('Email the report to')).toHaveValue(/@liverpool\.gov\.uk/)
+  await expect(page.getByLabel('Letter')).toHaveValue(/^Dear Councillor/)
+
+  await page.getByRole('button', { name: 'Mark 2 as reported' }).click()
+  await expect(page.getByRole('heading', { name: 'Report 0 unreported' })).toBeVisible()
+  await expect(page.getByText(/Reported 2 on \d{4}-\d\d-\d\d/)).toBeVisible()
+
+  // A later photo at the same place joins the spot by itself.
+  await page.getByRole('link', { name: 'Capture', exact: true }).click()
+  await takePhoto(page)
+  await expect(page.getByRole('link', { name: 'Smithdown Road, L15 3JL' })).toBeVisible()
+})
+
+test('an imported still takes its time from the file name and its place from the map', async ({ page }) => {
+  await start(page)
+  await page.getByText('Import pictures').locator('input').setInputFiles(photo('2026-03-04_08-15-02.png'))
+  await expect(page.getByText('Imported 1.')).toBeVisible()
+  await page.getByRole('link', { name: 'Sightings', exact: true }).click()
+  await expect(page.getByRole('heading', { name: /Needs a location \(1\)/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Open sighting 4 Mar 08:15' }).click()
+  await page.getByRole('button', { name: 'Set location' }).click()
+  await page.locator('.map').click()
+  await page.getByRole('button', { name: 'Use this location' }).click()
+  await expect(page.getByRole('dialog', { name: 'Sighting' }).getByText('Smithdown Road, L15 3JL')).toBeVisible()
+})

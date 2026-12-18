@@ -1,0 +1,555 @@
+{
+  "Aigburth": [
+    {
+      "name": "Councillor Paul Ruddick",
+      "party": "Green Party",
+      "email": "paul.ruddick@liverpool.gov.uk"
+    }
+  ],
+  "Allerton": [
+    {
+      "name": "Councillor Andrew Makinson",
+      "party": "Liberal Democrats",
+      "email": "Andrew.makinson@liverpool.gov.uk"
+    }
+  ],
+  "Anfield": [
+    {
+      "name": "Councillor Billy Marrat",
+      "party": "Labour Party",
+      "email": "billy.marrat@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor Lena Simic",
+      "party": "Labour Party",
+      "email": "lena.simic@liverpool.gov.uk"
+    }
+  ],
+  "Arundel": [
+    {
+      "name": "Councillor Laura Robertson-Collins",
+      "party": "Labour Party",
+      "email": "laura.robertson-collins@liverpool.gov.uk"
+    }
+  ],
+  "Belle Vale": [
+    {
+      "name": "Councillor Ruth Bennett",
+      "party": "Labour Party",
+      "email": "ruth.bennett@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor Lynnie Hinnigan",
+      "party": "Labour Party",
+      "email": "Lynnie.Hinnigan@liverpool.gov.uk"
+    }
+  ],
+  "Broadgreen": [
+    {
+      "name": "Councillor Hayley Todd",
+      "party": "Labour Party",
+      "email": "hayley.todd@liverpool.gov.uk"
+    }
+  ],
+  "Brownlow Hill": [
+    {
+      "name": "Councillor Tom Cardwell",
+      "party": "Labour Party",
+      "email": "tom.cardwell@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor Heather Westhead",
+      "party": "Labour Party",
+      "email": "Heather.Westhead@liverpool.gov.uk"
+    }
+  ],
+  "Calderstones": [
+    {
+      "name": "Councillor Liz Makinson",
+      "party": "Liberal Democrats",
+      "email": "Liz.Makinson@liverpool.gov.uk"
+    }
+  ],
+  "Canning": [
+    {
+      "name": "Councillor Tomas Logan",
+      "party": "Independent",
+      "email": "tomas.logan@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor Nathalie Nicholas",
+      "party": "Labour Party",
+      "email": "nathalie.nicholas@liverpool.gov.uk"
+    }
+  ],
+  "Childwall": [
+    {
+      "name": "Councillor Pat Moloney",
+      "party": "Liberal Democrats",
+      "email": "pat.moloney@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor Lord Mike Storey",
+      "party": "Liberal Democrats",
+      "email": "mike.storey@liverpool.gov.uk"
+    }
+  ],
+  "Church": [
+    {
+      "name": "Councillor Carl Cashman",
+      "party": "Liberal Democrats",
+      "email": "carl.cashman@liverpool.gov.uk"
+    }
+  ],
+  "City Centre North": [
+    {
+      "name": "Councillor Christine Banks",
+      "party": "Labour Party",
+      "email": "christine.banks2@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor Nick Small",
+      "party": "Labour Party",
+      "email": "nick.small@liverpool.gov.uk"
+    }
+  ],
+  "City Centre South": [
+    {
+      "name": "Councillor Angela Coleman",
+      "party": "Labour Party",
+      "email": "Angela.Coleman@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor Elizabeth Hayden",
+      "party": "Labour Party",
+      "email": "Elizabeth.Hayden@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor Hetty Wood",
+      "party": "Labour Party",
+      "email": "hetty.wood@liverpool.gov.uk"
+    }
+  ],
+  "Clubmoor East": [
+    {
+      "name": "Councillor Richard McLean",
+      "party": "Labour Party",
+      "email": "richard.mclean@liverpool.gov.uk"
+    }
+  ],
+  "Clubmoor West": [
+    {
+      "name": "Councillor Si Jones",
+      "party": "Labour Party",
+      "email": "si.jones@liverpool.gov.uk"
+    }
+  ],
+  "County": [
+    {
+      "name": "Councillor John Jennings",
+      "party": "Labour Party",
+      "email": "John.Jennings@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor Bernard Packenham",
+      "party": "Labour Party",
+      "email": "Bernard.Packenham@liverpool.gov.uk"
+    }
+  ],
+  "Croxteth": [
+    {
+      "name": "Councillor Anthony Lavelle",
+      "party": "Labour Party",
+      "email": "anthony.lavelle@liverpool.gov.uk"
+    }
+  ],
+  "Croxteth Country Park": [
+    {
+      "name": "Councillor Lila Bennett",
+      "party": "Labour Party",
+      "email": "lila.bennett@liverpool.gov.uk"
+    }
+  ],
+  "Dingle": [
+    {
+      "name": "Councillor Sarah Doyle",
+      "party": "Independent",
+      "email": "sarah.doyle@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor Steve Munby",
+      "party": "Independent",
+      "email": "stephen.munby@liverpool.gov.uk"
+    }
+  ],
+  "Edge Hill": [
+    {
+      "name": "Councillor Naz Hasan",
+      "party": "Labour Party",
+      "email": "naz.hasan@liverpool.gov.uk"
+    }
+  ],
+  "Everton East": [
+    {
+      "name": "Councillor Ellie Byrne",
+      "party": "Labour Party",
+      "email": "ellie.byrne@liverpool.gov.uk"
+    }
+  ],
+  "Everton North": [
+    {
+      "name": "Councillor Portia Fahey",
+      "party": "Labour Party",
+      "email": "portia.fahey@liverpool.gov.uk"
+    }
+  ],
+  "Everton West": [
+    {
+      "name": "Councillor Jane Corbett",
+      "party": "Labour Party",
+      "email": "jane.corbett@liverpool.gov.uk"
+    }
+  ],
+  "Fazakerley East": [
+    {
+      "name": "Councillor Debbie Cooke",
+      "party": "Labour Party",
+      "email": "debbie.cooke@liverpool.gov.uk"
+    }
+  ],
+  "Fazakerley North": [
+    {
+      "name": "Councillor Declan Henry",
+      "party": "Labour Party",
+      "email": "Declan.henry@liverpool.gov.uk"
+    }
+  ],
+  "Fazakerley West": [
+    {
+      "name": "Councillor Paul Brant",
+      "party": "Labour Party",
+      "email": "paul.brant@liverpool.gov.uk"
+    }
+  ],
+  "Festival Gardens": [
+    {
+      "name": "Councillor Peter Norris",
+      "party": "Labour Party",
+      "email": "peter.norris@liverpool.gov.uk"
+    }
+  ],
+  "Garston": [
+    {
+      "name": "Councillor Sam Gorst",
+      "party": "Liverpool Community Independents",
+      "email": "sam.gorst@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor Lucy Williams",
+      "party": "Liverpool Community Independents",
+      "email": "Lucy.Williams@liverpool.gov.uk"
+    }
+  ],
+  "Gateacre": [
+    {
+      "name": "Councillor Kris Brown",
+      "party": "Liberal Democrats",
+      "email": "kris.brown@liverpool.gov.uk"
+    }
+  ],
+  "Grassendale & Cressington": [
+    {
+      "name": "Councillor Richard Clein",
+      "party": "Liberal Democrats",
+      "email": "richard.clein@liverpool.gov.uk"
+    }
+  ],
+  "Greenbank Park": [
+    {
+      "name": "Councillor Martyn Madeley",
+      "party": "Green Party",
+      "email": "martyn.madeley@liverpool.gov.uk"
+    }
+  ],
+  "Kensington & Fairfield": [
+    {
+      "name": "Councillor Liz Parsons",
+      "party": "Labour Party",
+      "email": "liz.parsons1@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor Liam Robinson",
+      "party": "Labour Party",
+      "email": "leader@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor Wendy Simon",
+      "party": "Labour Party",
+      "email": "wendy.simon@liverpool.gov.uk"
+    }
+  ],
+  "Kirkdale East": [
+    {
+      "name": "Councillor Tricia O'Brien",
+      "party": "Labour Party",
+      "email": "tricia.obrien4@liverpool.gov.uk"
+    }
+  ],
+  "Kirkdale West": [
+    {
+      "name": "Councillor Joe Hanson",
+      "party": "Labour Party",
+      "email": "joe.hanson@liverpool.gov.uk"
+    }
+  ],
+  "Knotty Ash & Dovecot Park": [
+    {
+      "name": "Councillor Harry Doyle",
+      "party": "Labour Party",
+      "email": "Harry.Doyle@liverpool.gov.uk"
+    }
+  ],
+  "Mossley Hill": [
+    {
+      "name": "Councillor Robert Mcallister-Bell",
+      "party": "Liberal Democrats",
+      "email": "Robert.McAllisterBell@liverpool.gov.uk"
+    }
+  ],
+  "Much Woolton & Hunts Cross": [
+    {
+      "name": "Councillor Mirna Juarez",
+      "party": "Independent",
+      "email": "Mirna.juarez@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor Josie Mullen",
+      "party": "Liberal Democrats",
+      "email": "josie.mullen@liverpool.gov.uk"
+    }
+  ],
+  "Norris Green": [
+    {
+      "name": "Councillor Gerard Heffey",
+      "party": "Labour Party",
+      "email": "Gerard.Heffey@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor Lena McCormick",
+      "party": "Labour Party",
+      "email": "Lena.McCormick@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor Kevin Pilnick",
+      "party": "Labour Party",
+      "email": "Kevin.Pilnick@liverpool.gov.uk"
+    }
+  ],
+  "Old Swan East": [
+    {
+      "name": "Councillor Mark Johnson",
+      "party": "Labour Party",
+      "email": "mark.johnson@liverpool.gov.uk"
+    }
+  ],
+  "Old Swan West": [
+    {
+      "name": "Councillor William Shortall",
+      "party": "Labour Party",
+      "email": "william.shortall@liverpool.gov.uk"
+    }
+  ],
+  "Orrell Park": [
+    {
+      "name": "Councillor Alan Gibbons",
+      "party": "Liverpool Community Independents",
+      "email": "alan.gibbons4@liverpool.gov.uk"
+    }
+  ],
+  "Penny Lane": [
+    {
+      "name": "Councillor Richard Kemp, CBE",
+      "party": "Liberal Democrats",
+      "email": "richard.kemp@liverpool.gov.uk"
+    }
+  ],
+  "Princes Park": [
+    {
+      "name": "Councillor Lucille Harvey",
+      "party": "Labour Party",
+      "email": "lucille.harvey@liverpool.gov.uk"
+    }
+  ],
+  "Sandfield Park": [
+    {
+      "name": "Councillor Joanne Kennedy",
+      "party": "Labour Party",
+      "email": "joanne.kennedy2@liverpool.gov.uk"
+    }
+  ],
+  "Sefton Park": [
+    {
+      "name": "Councillor Katie Jarman",
+      "party": "Green Party",
+      "email": "katie.jarman2@liverpool.gov.uk"
+    }
+  ],
+  "Smithdown": [
+    {
+      "name": "Councillor Jon Morris",
+      "party": "Labour Party",
+      "email": "Jon.Morris@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor James Roberts",
+      "party": "Labour Party",
+      "email": "james.roberts2@liverpool.gov.uk"
+    }
+  ],
+  "Speke": [
+    {
+      "name": "Councillor Doreen Knight",
+      "party": "Labour Party",
+      "email": "doreen.knight@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor Mary Rasmussen",
+      "party": "Labour Party",
+      "email": "mary.rasmussen@liverpool.gov.uk"
+    }
+  ],
+  "Springwood": [
+    {
+      "name": "Councillor Kimberley Berry",
+      "party": "Labour Party",
+      "email": "Kimberley.Berry@liverpool.gov.uk"
+    }
+  ],
+  "St Michaels": [
+    {
+      "name": "Councillor Thomas Crone",
+      "party": "Green Party",
+      "email": "Thomas.Crone@liverpool.gov.uk"
+    }
+  ],
+  "Stoneycroft": [
+    {
+      "name": "Councillor Steve Radford",
+      "party": "Liberal Party",
+      "email": "steve.radford@liverpool.gov.uk"
+    }
+  ],
+  "Toxteth": [
+    {
+      "name": "Councillor Rahima Farah",
+      "party": "Labour Party",
+      "email": "Rahima.Farah@liverpool.gov.uk"
+    }
+  ],
+  "Tuebrook Breckside Park": [
+    {
+      "name": "Councillor Joe Dunne",
+      "party": "Liberal Party",
+      "email": "joe.dunne@liverpool.gov.uk"
+    }
+  ],
+  "Tuebrook Larkhill": [
+    {
+      "name": "Councillor Billy Lake",
+      "party": "Liberal Party",
+      "email": "billy.lake@liverpool.gov.uk"
+    }
+  ],
+  "Vauxhall": [
+    {
+      "name": "Councillor Assen Christov",
+      "party": "Independent",
+      "email": "assen.christov@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor Lisa Gaughan",
+      "party": "Labour Party",
+      "email": "lisa.gaughan@liverpool.gov.uk"
+    }
+  ],
+  "Walton": [
+    {
+      "name": "Councillor Sam East",
+      "party": "Labour Party",
+      "email": "sam.east@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor Beverley Kenyon",
+      "party": "Labour Party",
+      "email": "Beverley.Kenyon@liverpool.gov.uk"
+    }
+  ],
+  "Waterfront North": [
+    {
+      "name": "Councillor Dave Hanratty",
+      "party": "Labour Party",
+      "email": "dave.hanratty2@liverpool.gov.uk"
+    }
+  ],
+  "Waterfront South": [
+    {
+      "name": "Councillor Rebecca Turner",
+      "party": "Liberal Democrats",
+      "email": "Rebecca.Turner@liverpool.gov.uk"
+    }
+  ],
+  "Wavertree Garden Suburb": [
+    {
+      "name": "Councillor Julie Fadden",
+      "party": "Labour Party",
+      "email": "julie.fadden@liverpool.gov.uk"
+    }
+  ],
+  "Wavertree Village": [
+    {
+      "name": "Councillor Laurence Sidorczuk",
+      "party": "Liberal Democrats",
+      "email": "laurence.sidorczuk2@liverpool.gov.uk"
+    }
+  ],
+  "West Derby Deysbrook": [
+    {
+      "name": "Councillor John Prince",
+      "party": "Labour Party",
+      "email": "john.prince@liverpool.gov.uk"
+    }
+  ],
+  "West Derby Leyfield": [
+    {
+      "name": "Councillor Finley Nolan",
+      "party": "Labour Party",
+      "email": "Finley.Nolan@liverpool.gov.uk"
+    }
+  ],
+  "West Derby Muirhead": [
+    {
+      "name": "Councillor Colette Goulding",
+      "party": "Labour Party",
+      "email": "colette.goulding2@liverpool.gov.uk"
+    }
+  ],
+  "Woolton Village": [
+    {
+      "name": "Councillor Malcolm Kelly",
+      "party": "Liberal Democrats",
+      "email": "Malcolm.kelly@liverpool.gov.uk"
+    }
+  ],
+  "Yew Tree": [
+    {
+      "name": "Councillor Daniel Barrington",
+      "party": "Labour Party",
+      "email": "daniel.barrington@liverpool.gov.uk"
+    },
+    {
+      "name": "Councillor Barbara Murray",
+      "party": "Labour Party",
+      "email": "barbara.murray@liverpool.gov.uk"
+    }
+  ]
+}
