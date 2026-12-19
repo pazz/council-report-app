@@ -1,6 +1,6 @@
 # Handover: council-report-app
 
-State on 19 December 2026. Live at https://pazz.github.io/council-report-app/ (repo `pazz/council-report-app`, public, MIT).
+State on 19 December 2026. Web app live at https://pazz.github.io/council-report-app/ (repo `pazz/council-report-app`, public, MIT).
 
 ## Purpose
 
@@ -22,7 +22,7 @@ A phone web app (PWA) for keeping watch on a few trouble spots where vehicles pa
 ## Development
 
 - Stack: React 19, TypeScript, Vite, Dexie, vite-plugin-pwa, Leaflet, Vitest, Playwright, as in `readwiththem`.
-- `npm run dev`; `npm run check` (types, lint, Prettier, unit tests); `npm run test:e2e` (Playwright, Pixel 7 profile, network stubbed). On this machine run e2e with `WAYLAND_DISPLAY` and `XDG_SESSION_TYPE` unset.
+- `npm run dev`; `npm run android` and `npm run android:install` (JDK 21, Android SDK in `~/Android/Sdk`, see README); `npm run check` (types, lint, Prettier, unit tests); `npm run test:e2e` (Playwright, Pixel 7 profile, network stubbed). On this machine run e2e with `WAYLAND_DISPLAY` and `XDG_SESSION_TYPE` unset.
 - CI (`.github/workflows/ci.yml`) runs check and e2e, then deploys `main` to GitHub Pages. A push to `main` goes live in about two minutes.
 - The installed PWA updates in the background: open it, wait a few seconds, close it from recent apps and reopen.
 
@@ -30,5 +30,5 @@ A phone web app (PWA) for keeping watch on a few trouble spots where vehicles pa
 
 1. **Accent colour is a temporary red** (`src/tokens.css`), added to confirm the phone had updated. The user is happy with it; tidy the "temporary" comment.
 2. **Untested on the phone**: sharing photos into Gmail, Android's own limit on shared files, attaching saved photos in the council form, the form's limits on file size and count.
-3. **Helmet camera over Wi-Fi** (Techalogic DC-1, see `~/tmp.cam/HANDOVER.md`). Wanted: fetch photos from the camera, or trigger one, from the app. A web page cannot join a Wi-Fi network or call the camera's plain-HTTP address from an https page, so this needs a native Android app. Suggested route: wrap this app with Capacitor and add a small native part using `WifiNetworkSpecifier` (SSID `DC-…`, password `12345678`), bound to that network so mobile data stays available for look-ups. Suggested workflow: blue remote button takes photos on the road, the app records a GPS track, and later downloads the photos and places them by time. **The protocol is now known** (`docs/dc1-protocol.md`): the common Novatek dashcam HTTP API at 192.168.1.254, where `cmd=2017` takes a photo, `cmd=3015` lists files and a plain GET downloads one. All three were checked from the phone without Viidure. The camera clock was correct (Viidure sets it on every connect; our app should do the same with `cmd=3005`/`3006`). The phone (Pixel 9 Pro, Android 17, not rooted) is reachable with `adb` over USB from the development PC, and PCAPdroid is installed on it. The PC has no Wi-Fi adapter and no Android SDK.
+3. **Helmet camera (Techalogic DC-1): Android app built and tested on the phone.** Capacitor wrapper in `android/` with a native plugin, `Dc1CameraPlugin.java`, that joins the camera's Wi-Fi and makes HTTP requests over it while mobile data serves everything else. The protocol is in `src/lib/dc1.ts` and `docs/dc1-protocol.md`, the app side in `src/lib/helmet.ts` and `CaptureView`. Tested on the Pixel 9 Pro: connects at start without a dialog after the first time, sets the camera clock, the big "Helmet photo" button takes, downloads and places a photo by GPS, and the link survives the camera's 30-second DHCP leases by rejoining. **Not yet tested:** fetching the remote-button photos ("Fetch N new photos"; it uses the same download), sharing and saving files in the app (Filesystem and Share plugins replace the browser's share sheet and downloads), the councillor letter and council form from the app, and use on the road. **Not done:** a GPS track to place remote-button photos by time (they arrive without a location), a release build (only a debug APK, installed with `adb`), CI for the APK. The phone has PCAPdroid installed from the protocol capture.
 4. **Later**: the native wrapper could also fill the council form; a blur tool for bystanders; police route; other councils.

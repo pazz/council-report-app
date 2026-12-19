@@ -62,3 +62,11 @@ Viidure's connect sequence: 3029, 9090, 3002, 3023, 3005 (date), 3006 (time), 90
 ## Other traffic
 
 Viidure also contacted servers in China (Baidu address ranges 180.76.x.x, 115.175.147.124:9091, 111.45.11.108) and Google. Our app needs none of that.
+
+## Android notes (from building the app)
+
+- **Local network permission.** Android 17 silently drops an app's packets to local-network addresses unless it holds `ACCESS_LOCAL_NETWORK` (shown as "Nearby devices"). Apps targeting older Android, such as Viidure, are not affected.
+- **Dialog once.** The first connection uses an SSID prefix (`DC-1`), and Android shows "Connect to device" for the user to pick the camera. After that the app asks by exact SSID and BSSID (both derived from the MAC, `cmd=9091`), which Android approves without a dialog.
+- **30-second leases.** The camera's DHCP server hands out 30-second leases. On the secondary, local-only Wi-Fi link that the app's request creates, Android lets the address expire instead of renewing it, so the link drops every 30 to 60 seconds. The plugin rejoins at once (about 7 s), and requests wait for it.
+- **Wi-Fi switches itself off** about a minute after the last phone leaves. The app looks for a known camera every 10 s while it is open, so switching the camera's Wi-Fi on is enough.
+- **No saved network.** Do not save the camera's network in Android's Wi-Fi settings: the phone then joins it as its main Wi-Fi (no internet) and it gets in the way of the app's request.
