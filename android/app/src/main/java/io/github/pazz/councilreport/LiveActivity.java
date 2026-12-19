@@ -15,6 +15,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -97,6 +98,8 @@ public class LiveActivity extends AppCompatActivity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        fullScreen();
         setContentView(layout());
         ask.launch(new String[] { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.CAMERA, Manifest.permission.NEARBY_WIFI_DEVICES,
             // Android 17: without it, traffic to the camera's address silently times out.
@@ -115,7 +118,9 @@ public class LiveActivity extends AppCompatActivity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.BLACK);
-        root.setFitsSystemWindows(true);
+        // Sideways, the picture may run past the phone's front camera hole; upright, the status line
+        // stays clear of it.
+        root.setFitsSystemWindows(!wide);
 
         status = new TextView(this);
         status.setTextColor(Color.WHITE);
@@ -142,6 +147,7 @@ public class LiveActivity extends AppCompatActivity {
         lensBtn = button(lensLabel(), 0xFF333333, v -> nextLens());
         lensBtn.setEnabled(cam != null && lens >= 0);
         Button done = button("Done", 0xFF444444, v -> finish());
+        LinearLayout music = musicRow();
 
         if (wide) {
             FrameLayout picture = new FrameLayout(this);
@@ -153,6 +159,7 @@ public class LiveActivity extends AppCompatActivity {
             side.setPadding(dp(4), dp(4), dp(4), dp(4));
             side.addView(helmet, new LinearLayout.LayoutParams(-1, 0, 3));
             side.addView(phoneBtn, new LinearLayout.LayoutParams(-1, 0, 2));
+            side.addView(music, new LinearLayout.LayoutParams(-1, 0, 1.4f));
             side.addView(lensBtn, new LinearLayout.LayoutParams(-1, 0, 1));
             side.addView(done, new LinearLayout.LayoutParams(-1, 0, 1));
             root.addView(side, new LinearLayout.LayoutParams(dp(220), -1));
@@ -165,6 +172,7 @@ public class LiveActivity extends AppCompatActivity {
             buttons.setPadding(dp(4), dp(8), dp(4), dp(4));
             buttons.addView(lensBtn, new LinearLayout.LayoutParams(-1, dp(64)));
             buttons.addView(helmet, new LinearLayout.LayoutParams(-1, 0, 3));
+            buttons.addView(music, new LinearLayout.LayoutParams(-1, dp(72)));
             LinearLayout row = new LinearLayout(this);
             row.addView(phoneBtn, new LinearLayout.LayoutParams(0, -1, 2));
             row.addView(done, new LinearLayout.LayoutParams(0, -1, 1));
@@ -172,6 +180,44 @@ public class LiveActivity extends AppCompatActivity {
             root.addView(buttons, new LinearLayout.LayoutParams(-1, 0, 1));
         }
         return root;
+    }
+
+    // Previous, play/pause, next for whatever is playing (Spotify or any other player): Android's
+    // media keys go to the app that last played sound. No permission, no account needed.
+    private LinearLayout musicRow() {
+        LinearLayout row = new LinearLayout(this);
+        int[][] keys = { { KeyEvent.KEYCODE_MEDIA_PREVIOUS, 0 }, { KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 1 }, { KeyEvent.KEYCODE_MEDIA_NEXT, 2 } };
+        String[] labels = { "⏮", "⏯", "⏭" };
+        String[] spoken = { "Previous track", "Play or pause", "Next track" };
+        for (int[] k : keys) {
+            Button b = button(labels[k[1]], 0xFF1F3A5F, v -> mediaKey(k[0]));
+            b.setTextSize(30);
+            b.setContentDescription(spoken[k[1]]);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, k[1] == 1 ? 1.4f : 1);
+            lp.setMargins(dp(2), dp(2), dp(2), dp(2));
+            row.addView(b, lp);
+        }
+        return row;
+    }
+
+    private void mediaKey(int code) {
+        android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
+        am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+        am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+    }
+
+    // Full screen: no status or navigation bar; a swipe from the edge shows them for a moment.
+    private void fullScreen() {
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        androidx.core.view.WindowInsetsControllerCompat c = androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        c.setSystemBarsBehavior(androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars());
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) fullScreen();
     }
 
     @Override
