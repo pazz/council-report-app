@@ -33,9 +33,9 @@ test('photos at one place become a spot and a batch report', async ({ page }) =>
   await start(page)
   await takePhoto(page)
   await expect(page.getByText('Smithdown Road, L15 3JL')).toBeVisible()
-  await page.getByLabel('Registration (optional)').fill('ab12 cde')
+  await page.getByLabel('Registration').fill('ab12 cde')
   await takePhoto(page)
-  await expect(page.getByText('2 unreported sightings, 0 spots')).toBeVisible()
+  await expect(page.getByText('2 unreported, 0 spots')).toBeVisible()
 
   await page.getByRole('link', { name: 'Sightings', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Smithdown Road, L15 3JL (2)' })).toBeVisible()
@@ -79,7 +79,7 @@ test('a photo is saved even when the GPS never answers', async ({ page }) => {
   await start(page)
   await takePhoto(page)
   await expect(page.getByText('Saved. Waiting for the GPS position…')).toBeVisible()
-  await expect(page.getByText('1 unreported sighting, 0 spots')).toBeVisible()
+  await expect(page.getByText('1 unreported, 0 spots')).toBeVisible()
 })
 
 test('an imported still takes its time from the file name and its place from the map', async ({ page }) => {

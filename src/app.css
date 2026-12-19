@@ -332,3 +332,89 @@ section.selecting {
   height: 60vh;
   border-radius: var(--radius-sm);
 }
+
+/* Capture: built for one hand on the road. The shutter fills the space above the tabs. */
+.capture {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - var(--nav-height) - 36px);
+}
+.capture h1 {
+  font-size: 1.1rem;
+  margin: 4px 0 8px;
+}
+.status {
+  margin: 4px 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.last {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.last p {
+  margin: 0 0 4px;
+}
+.last label {
+  margin: 0;
+}
+.last-thumb {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--color-surface-alt);
+}
+.last-thumb img {
+  display: block;
+  width: 112px;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+input.plate {
+  font-size: 1.3rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.capture-links {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 0;
+}
+.text-link {
+  margin: 0;
+  font-size: inherit;
+  color: var(--color-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.shutter {
+  flex: 1;
+  min-height: 40vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 8px 0 0;
+  border-radius: 28px;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-size: 1.6rem;
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.shutter:active {
+  filter: brightness(0.85);
+}
+.shutter svg {
+  width: 72px;
+  height: 72px;
+  fill: currentColor;
+}

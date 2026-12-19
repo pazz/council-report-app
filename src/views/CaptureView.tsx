@@ -9,6 +9,9 @@ import { SightingSheet } from '../components/SightingSheet'
 import { Place } from '../components/Place'
 import { useObjectUrl } from '../lib/useObjectUrl'
 
+// Felt, not read: one pulse when the photo is saved, two when its position is known.
+const buzz = (pattern: number | number[]) => navigator.vibrate?.(pattern)
+
 const GUESSED = 'Time guessed from the file date: check it.'
 
 export function CaptureView() {
@@ -40,12 +43,14 @@ export function CaptureView() {
       return
     }
     setLastId(id)
+    buzz(80)
     setStatus('Saved. Waiting for the GPS position…')
     // The first request may have timed out while the camera was open: then ask once more.
     const position = fix.current.then((p) => p ?? currentPosition().catch(() => undefined))
     const pos = await Promise.race([position, new Promise<undefined>((r) => setTimeout(r, 30_000))])
     if (!pos) return setStatus('No GPS position: open the photo and set its location on the map.')
     setStatus('')
+    buzz([60, 80, 60])
     await setLocation([id], pos.coords.latitude, pos.coords.longitude)
   }
 
@@ -66,9 +71,60 @@ export function CaptureView() {
   }
 
   return (
-    <section>
+    <section className="capture">
       <h1>Cycle lane parking</h1>
-      <label className="big primary">
+      {status && (
+        <p role="status" className="status">
+          {status}
+        </p>
+      )}
+      {last && (
+        <div className="card last">
+          <button type="button" className="last-thumb" onClick={() => setOpen(true)} aria-label="Open the last photo">
+            <img src={url} alt="" />
+          </button>
+          <div>
+            <Place s={last} />
+            <label>
+              Registration
+              <input
+                key={last.id}
+                className="plate"
+                defaultValue={last.reg ?? ''}
+                autoCapitalize="characters"
+                autoComplete="off"
+                onChange={(e) => db.sightings.update(last.id, { reg: e.target.value })}
+              />
+            </label>
+          </div>
+        </div>
+      )}
+      <p className="hint capture-links">
+        {counts && (
+          <a href="#/sightings">
+            {counts.open} unreported, {counts.places} spot{counts.places === 1 ? '' : 's'}
+          </a>
+        )}
+        <label className="text-link">
+          Import pictures
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={(e) => {
+              // Copied first: clearing the input below empties its live FileList.
+              void importFiles([...(e.target.files ?? [])])
+              e.target.value = ''
+            }}
+          />
+        </label>
+      </p>
+      {/* At the bottom, within thumb reach, and as big as the screen allows: this is used on the road. */}
+      <label className="shutter">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 3 7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9Zm3 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" />
+        </svg>
         Take photo
         <input
           type="file"
@@ -82,48 +138,6 @@ export function CaptureView() {
           }}
         />
       </label>
-      <label className="big">
-        Import pictures
-        <input
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          onChange={(e) => {
-            // Copied first: clearing the input below empties its live FileList.
-            void importFiles([...(e.target.files ?? [])])
-            e.target.value = ''
-          }}
-        />
-      </label>
-      {status && <p role="status">{status}</p>}
-      {last && (
-        <div className="card">
-          <button type="button" className="thumb-img" onClick={() => setOpen(true)} aria-label="Open the last photo">
-            <img className="photo preview" src={url} alt="" />
-          </button>
-          <Place s={last} />
-          <label>
-            Registration (optional)
-            <input
-              key={last.id}
-              defaultValue={last.reg ?? ''}
-              autoCapitalize="characters"
-              onChange={(e) => db.sightings.update(last.id, { reg: e.target.value })}
-            />
-          </label>
-          <button type="button" onClick={() => setOpen(true)}>
-            Edit, or set location
-          </button>
-        </div>
-      )}
-      {counts && (
-        <p className="hint">
-          <a href="#/sightings">
-            {counts.open} unreported sighting{counts.open === 1 ? '' : 's'}, {counts.places} spot{counts.places === 1 ? '' : 's'}
-          </a>
-        </p>
-      )}
       {open && lastId && <SightingSheet id={lastId} onClose={() => setOpen(false)} />}
     </section>
   )
