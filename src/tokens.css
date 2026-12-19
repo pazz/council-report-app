@@ -1,31 +1,36 @@
+/* Look: quiet graphite, with the shutter red as the one accent (as in the live view). Chosen with
+   the unslop skill (Damir Sokolovsky, CC BY 4.0). --color-primary fills buttons; --color-accent-ink
+   is the same red for text and lines, lighter on dark backgrounds so it stays readable. */
 :root {
-  --color-bg: #f6f3ec;
+  --color-bg: #fafafa;
   --color-surface: #ffffff;
-  --color-surface-alt: #f0ece2;
-  --color-border: #e3ddd0;
-  --color-text: #1c1c1a;
-  --color-text-muted: #63625b;
-  --color-primary: #b3261e; /* temporary red: shows the phone has this version */
+  --color-surface-alt: #f4f4f5;
+  --color-border: #e5e5e6;
+  --color-text: #171717;
+  --color-text-muted: #525252;
+  --color-primary: #b3261e;
   --color-primary-contrast: #ffffff;
-  --color-danger: #a8422c;
+  --color-accent-ink: #b3261e;
+  --color-danger: #b3261e;
   --radius-sm: 8px;
-  --radius-md: 14px;
-  --shadow-sm: 0 1px 2px rgba(20, 20, 15, 0.06), 0 1px 1px rgba(20, 20, 15, 0.04);
+  --radius-md: 12px;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
   --nav-height: 64px;
   color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-bg: #14161a;
-    --color-surface: #1f2226;
-    --color-surface-alt: #262a2f;
-    --color-border: #34383e;
-    --color-text: #f0efe9;
-    --color-text-muted: #a3a299;
-    --color-primary: #f2938a;
-    --color-primary-contrast: #0c130f;
-    --color-danger: #d97a63;
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 1px rgba(0, 0, 0, 0.24);
+    --color-bg: #141415;
+    --color-surface: #19191b;
+    --color-surface-alt: #232325;
+    --color-border: #2c2c2f;
+    --color-text: #ededed;
+    --color-text-muted: #a1a1a6;
+    --color-primary: #b3261e;
+    --color-primary-contrast: #ffffff;
+    --color-accent-ink: #f2938a;
+    --color-danger: #f2938a;
+    --shadow-sm: none;
   }
 }

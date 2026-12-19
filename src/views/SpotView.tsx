@@ -49,7 +49,7 @@ export function SpotView({ id }: { id: string }) {
           <h2>
             Report {batch.length} of {unreported.length} unreported
           </h2>
-          <p className="hint">Tap photos to leave them out; ⓘ opens one.</p>
+          <p className="hint">Tap photos to leave them out; the i button opens one</p>
           <div className="grid">
             {unreported.map((s) => (
               <Thumb key={s.id} s={s} selected={!excluded.has(s.id)} onSelect={() => toggle(s.id)} onOpen={() => setOpenId(s.id)} />

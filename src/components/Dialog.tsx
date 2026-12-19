@@ -1,3 +1,4 @@
+import { Icon } from './Icon'
 import { useEffect, useRef, type ReactNode } from 'react'
 
 // A native modal <dialog>, open while mounted.
@@ -19,7 +20,7 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
       <header>
         <h2>{title}</h2>
         <button type="button" className="icon" aria-label="Close" onClick={onClose}>
-          ✕
+          <Icon name="x" />
         </button>
       </header>
       {children}

@@ -95,7 +95,9 @@ export function SettingsView() {
 
       <h2>Backup</h2>
       <p className="hint">
-        Photos live only in this browser. Clearing site data, or uninstalling the browser, deletes them.
+        {isNative
+          ? 'Photos are kept in this app only. Uninstalling it deletes them.'
+          : 'Photos live only in this browser. Clearing site data, or uninstalling the browser, deletes them.'}
         {usage?.usage !== undefined && ` In use: ${Math.round(usage.usage / 1e6)} MB.`}
       </p>
       <div className="row">

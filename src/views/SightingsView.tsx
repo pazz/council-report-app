@@ -53,7 +53,11 @@ export function SightingsView() {
         })}
       </ul>
       <h2>Not in a spot</h2>
-      {loose.length === 0 ? <p className="hint">Nothing here.</p> : <p className="hint">Tap photos to select them; ⓘ opens one.</p>}
+      {loose.length === 0 ? (
+        <p className="hint">Nothing here.</p>
+      ) : (
+        <p className="hint">Tap photos to select them; the i button opens one</p>
+      )}
       {[...groups].map(([name, list]) => (
         <div key={name}>
           <div className="group-head">

@@ -10,17 +10,13 @@ import type { Dc1File } from '../lib/dc1'
 import { SightingSheet } from '../components/SightingSheet'
 import { Place } from '../components/Place'
 import { useObjectUrl } from '../lib/useObjectUrl'
+import { Icon } from '../components/Icon'
 import { Dc1, importInbox, isNative } from '../lib/native'
 
 // Felt, not read: one pulse when the photo is saved, two when its position is known.
 const buzz = (pattern: number | number[]) => navigator.vibrate?.(pattern)
 
 const GUESSED = 'Time guessed from the file date: check it.'
-const SHUTTER = (
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M9 3 7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9Zm3 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" />
-  </svg>
-)
 
 export function CaptureView() {
   const fix = useRef<Promise<GeolocationPosition | undefined>>(Promise.resolve(undefined))
@@ -221,13 +217,14 @@ export function CaptureView() {
       )}
       {isNative && (
         <button type="button" className="shutter live" onClick={() => void Dc1.openLive()}>
+          <Icon name="video" className="" />
           Helmet live view
         </button>
       )}
       {/* At the bottom, within thumb reach, and as big as the screen allows: this is used on the road. */}
       <label className="shutter">
-        {SHUTTER}
-        Take photo
+        <Icon name="camera" className="" />
+        {isNative ? 'Phone photo' : 'Take photo'}
         <input
           type="file"
           accept="image/*"
