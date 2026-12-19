@@ -318,6 +318,19 @@ public class LiveActivity extends AppCompatActivity {
         mediaKey(key);
     }
 
+    // Felt, not read (as in the web app): a tick when the helmet photo is taken, then one pulse when a
+    // photo is saved, two when it has a position.
+    private void buzz(long... pattern) {
+        android.os.Vibrator v = getSystemService(android.os.VibratorManager.class).getDefaultVibrator();
+        if (pattern.length == 1) v.vibrate(android.os.VibrationEffect.createOneShot(pattern[0], android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+        else v.vibrate(android.os.VibrationEffect.createWaveform(pattern, -1));
+    }
+
+    private void savedBuzz(boolean placed) {
+        if (placed) buzz(0, 120, 120, 120);
+        else buzz(250);
+    }
+
     private void mediaKey(int code) {
         android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
         am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
@@ -772,6 +785,7 @@ public class LiveActivity extends AppCompatActivity {
                     note(f, at, where, "helmet");
                     onCard.add(n);
                     say((mine ? "Helmet photo saved" : "Remote photo saved") + (where == null ? " (no position)" : ""));
+                    savedBuzz(where != null);
                 }
             } catch (IOException e) {
                 android.util.Log.w("Dc1Live", "photo folder: " + e.getMessage());
@@ -815,6 +829,7 @@ public class LiveActivity extends AppCompatActivity {
                 shutterWhere = where;
                 c.cmd(2017);
                 say("Helmet photo taken, fetching…"); // on the card now; the copy for the app follows
+                buzz(40); // the camera itself doesn't buzz for a photo taken over Wi-Fi
             } catch (IOException e) {
                 shutterAt = null;
                 say("Helmet photo failed: " + e.getMessage());
@@ -849,6 +864,7 @@ public class LiveActivity extends AppCompatActivity {
                     Location pos = positionFor(where);
                     note(f, at, pos, "phone");
                     say("Phone photo saved" + (pos == null ? " (no position)" : ""));
+                    savedBuzz(pos != null);
                 } catch (IOException e) {
                     say("Phone photo failed: " + e.getMessage());
                 }
