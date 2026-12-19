@@ -148,6 +148,7 @@ public class LiveActivity extends AppCompatActivity {
         lensBtn.setEnabled(cam != null && lens >= 0);
         Button done = button("Done", 0xFF444444, v -> finish());
         LinearLayout music = musicRow();
+        TextView trackView = trackLine();
 
         if (wide) {
             FrameLayout picture = new FrameLayout(this);
@@ -159,6 +160,7 @@ public class LiveActivity extends AppCompatActivity {
             side.setPadding(dp(4), dp(4), dp(4), dp(4));
             side.addView(helmet, new LinearLayout.LayoutParams(-1, 0, 3));
             side.addView(phoneBtn, new LinearLayout.LayoutParams(-1, 0, 2));
+            side.addView(trackView, new LinearLayout.LayoutParams(-1, -2));
             side.addView(music, new LinearLayout.LayoutParams(-1, 0, 1.4f));
             side.addView(lensBtn, new LinearLayout.LayoutParams(-1, 0, 1));
             side.addView(done, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -172,6 +174,7 @@ public class LiveActivity extends AppCompatActivity {
             buttons.setPadding(dp(4), dp(8), dp(4), dp(4));
             buttons.addView(lensBtn, new LinearLayout.LayoutParams(-1, dp(64)));
             buttons.addView(helmet, new LinearLayout.LayoutParams(-1, 0, 3));
+            buttons.addView(trackView, new LinearLayout.LayoutParams(-1, -2));
             buttons.addView(music, new LinearLayout.LayoutParams(-1, dp(72)));
             LinearLayout row = new LinearLayout(this);
             row.addView(phoneBtn, new LinearLayout.LayoutParams(0, -1, 2));
@@ -182,22 +185,137 @@ public class LiveActivity extends AppCompatActivity {
         return root;
     }
 
-    // Previous, play/pause, next for whatever is playing (Spotify or any other player): Android's
-    // media keys go to the app that last played sound. No permission, no account needed.
+    // Previous, play/pause, next for whatever is playing (Spotify or any other player), with its
+    // song above. With notification access (MediaListener) the app sees the player's session: the
+    // song, whether it plays, and direct control. Without, the buttons send Android's media keys,
+    // which go to the app that last played sound, and the song line offers to ask for access.
+    private TextView song;
+    private Button playBtn;
+    private android.media.session.MediaController player;
+    private android.media.session.MediaSessionManager sessions;
+
     private LinearLayout musicRow() {
         LinearLayout row = new LinearLayout(this);
-        int[][] keys = { { KeyEvent.KEYCODE_MEDIA_PREVIOUS, 0 }, { KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 1 }, { KeyEvent.KEYCODE_MEDIA_NEXT, 2 } };
+        int[] keys = { KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_NEXT };
         String[] labels = { "⏮", "⏯", "⏭" };
-        String[] spoken = { "Previous track", "Play or pause", "Next track" };
-        for (int[] k : keys) {
-            Button b = button(labels[k[1]], 0xFF1F3A5F, v -> mediaKey(k[0]));
+        String[] spoken = { "Previous song", "Play or pause", "Next song" };
+        for (int i = 0; i < 3; i++) {
+            int key = keys[i];
+            Button b = button(labels[i], 0xFF1F3A5F, v -> music(key));
             b.setTextSize(30);
-            b.setContentDescription(spoken[k[1]]);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, k[1] == 1 ? 1.4f : 1);
+            b.setContentDescription(spoken[i]);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, i == 1 ? 1.4f : 1);
             lp.setMargins(dp(2), dp(2), dp(2), dp(2));
             row.addView(b, lp);
+            if (i == 1) playBtn = b;
         }
         return row;
+    }
+
+    private TextView trackLine() {
+        song = new TextView(this);
+        song.setTextColor(Color.WHITE);
+        song.setTextSize(16);
+        song.setMaxLines(2);
+        song.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        song.setGravity(Gravity.CENTER_VERTICAL);
+        song.setPadding(dp(8), dp(2), dp(8), dp(2));
+        song.setOnClickListener(v -> {
+            if (!musicAccess()) startActivity(new android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+        });
+        showTrack();
+        return song;
+    }
+
+    private boolean musicAccess() {
+        return androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(this).contains(getPackageName());
+    }
+
+    private final android.media.session.MediaController.Callback onPlayer = new android.media.session.MediaController.Callback() {
+        @Override
+        public void onPlaybackStateChanged(android.media.session.PlaybackState state) {
+            showTrack();
+        }
+
+        @Override
+        public void onMetadataChanged(android.media.MediaMetadata metadata) {
+            showTrack();
+        }
+
+        @Override
+        public void onSessionDestroyed() {
+            pickPlayer(null);
+        }
+    };
+
+    private final android.media.session.MediaSessionManager.OnActiveSessionsChangedListener onSessions = this::pickPlayer;
+
+    // Called on resume: notification access may have been given meanwhile.
+    private void watchMusic() {
+        if (sessions == null) sessions = getSystemService(android.media.session.MediaSessionManager.class);
+        try {
+            android.content.ComponentName me = new android.content.ComponentName(this, MediaListener.class);
+            sessions.removeOnActiveSessionsChangedListener(onSessions);
+            sessions.addOnActiveSessionsChangedListener(onSessions, me, main);
+            pickPlayer(sessions.getActiveSessions(me));
+        } catch (SecurityException e) {
+            pickPlayer(null); // no notification access
+        }
+    }
+
+    // The player to show: one that is playing, or else the most recent (the list comes newest first).
+    private void pickPlayer(List<android.media.session.MediaController> all) {
+        android.media.session.MediaController next = null;
+        if (all != null)
+            for (android.media.session.MediaController c : all) {
+                if (next == null) next = c;
+                android.media.session.PlaybackState st = c.getPlaybackState();
+                if (st != null && st.getState() == android.media.session.PlaybackState.STATE_PLAYING) {
+                    next = c;
+                    break;
+                }
+            }
+        if (player != null && (next == null || !next.getSessionToken().equals(player.getSessionToken())))
+            player.unregisterCallback(onPlayer);
+        if (next != null && (player == null || !next.getSessionToken().equals(player.getSessionToken())))
+            next.registerCallback(onPlayer, main);
+        player = next;
+        showTrack();
+    }
+
+    private boolean playing() {
+        android.media.session.PlaybackState st = player != null ? player.getPlaybackState() : null;
+        return st != null && (st.getState() == android.media.session.PlaybackState.STATE_PLAYING
+                || st.getState() == android.media.session.PlaybackState.STATE_BUFFERING);
+    }
+
+    private void showTrack() {
+        if (song == null) return;
+        if (playBtn != null) {
+            playBtn.setText(player == null ? "⏯" : playing() ? "⏸" : "▶");
+            playBtn.setContentDescription(player == null ? "Play or pause" : playing() ? "Pause" : "Play");
+        }
+        if (!musicAccess()) {
+            song.setText("Tap to show the song here (allow notification access)");
+            return;
+        }
+        android.media.MediaMetadata m = player != null ? player.getMetadata() : null;
+        String title = m != null ? m.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) : null;
+        String artist = m != null ? m.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST) : null;
+        if (title == null) song.setText(player == null ? "No music playing" : "");
+        else song.setText(artist == null || artist.isEmpty() ? title : title + " · " + artist);
+    }
+
+    private void music(int key) {
+        if (player != null) {
+            android.media.session.MediaController.TransportControls t = player.getTransportControls();
+            if (key == KeyEvent.KEYCODE_MEDIA_PREVIOUS) t.skipToPrevious();
+            else if (key == KeyEvent.KEYCODE_MEDIA_NEXT) t.skipToNext();
+            else if (playing()) t.pause();
+            else t.play();
+            return;
+        }
+        mediaKey(key);
     }
 
     private void mediaKey(int code) {
@@ -744,8 +862,16 @@ public class LiveActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        watchMusic();
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (sessions != null) sessions.removeOnActiveSessionsChangedListener(onSessions);
+        if (player != null) player.unregisterCallback(onPlayer);
         beat.shutdownNow();
         io.shutdown();
         stopVideo();
