@@ -18,7 +18,14 @@ export const isNative = Capacitor.isNativePlatform()
 export const Dc1 = registerPlugin<Dc1Plugin>('Dc1')
 
 // Moves photos taken in the live view into the database; each is deleted from the inbox only once saved.
-export async function importInbox(save: (photo: Blob, item: InboxItem) => Promise<unknown>): Promise<number> {
+// One import at a time: the app starts one on opening and another on coming back to the front.
+let running: Promise<number> | undefined
+export function importInbox(save: (photo: Blob, item: InboxItem) => Promise<unknown>): Promise<number> {
+  running ??= importAll(save).finally(() => (running = undefined))
+  return running
+}
+
+async function importAll(save: (photo: Blob, item: InboxItem) => Promise<unknown>): Promise<number> {
   const { items } = await Dc1.inbox()
   for (const item of items) {
     const photo = await (await fetch(Capacitor.convertFileSrc(item.path))).blob()

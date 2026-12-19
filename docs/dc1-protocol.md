@@ -62,3 +62,13 @@ Viidure's connect sequence: 3029, 9090, 3002, 3023, 3005 (date), 3006 (time), 90
 ## Other traffic
 
 Viidure also contacted servers in China (Baidu address ranges 180.76.x.x, 115.175.147.124:9091, 111.45.11.108) and Google. Our app needs none of that.
+
+## Live view (RTSP), from the live view in the Android app
+
+- `2019` lists a `MovieLiveViewLink` and a `PhotoLiveViewLink`, both `rtsp://192.168.1.254/xxx.mov`: **one** stream, not one per lens. The camera puts both lenses into it, the second as an inset at the top left. 848×480 H.265, about 2 Mbit/s, with the date and time burnt in.
+- The server is LIVE555 (2013.07.03). Every DESCRIBE names a new stream and returns it as Content-Base (`rtsp://192.168.1.254/00000086/`, then `…/00000087/`, counting in hex). PLAY must go to that Content-Base; PLAY on any other address gets `404 Stream Not Found`. Viidure (ffmpeg) does this. Media3 sends PLAY to the address it was given, so the app does one DESCRIBE itself and gives Media3 the next name (`Dc1.playable`).
+- Viidure takes RTP over UDP. Over TCP (interleaved) PLAY failed as well.
+- `2015&par=1` (live view on) answers -13 while the camera records; the stream plays anyway.
+- The Pixel 9 Pro's hardware H.265 decoder (`c2.exynos.hevc.decoder`) fails on the stream (CodecException 0x80000000); the software decoder plays it.
+- Taking a photo (2017) stops the stream without an error; it has to be started again (a new DESCRIBE).
+- The 30-second lease drop costs about 9 s of picture each time (rejoin, then a new stream).

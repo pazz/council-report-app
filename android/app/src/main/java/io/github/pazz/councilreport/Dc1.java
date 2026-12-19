@@ -11,6 +11,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -34,14 +35,44 @@ final class Dc1 {
         return cmd(cmd, "");
     }
 
+    /** The text of a command's String element, e.g. the MAC address from 9091. */
+    String string(int cmd) throws IOException {
+        Matcher m = Pattern.compile("<String>([^<]*)</String>").matcher(cmd(cmd));
+        return m.find() ? m.group(1).trim() : "";
+    }
+
     /** Live view links, in the order the camera lists them. */
     List<String> liveLinks() throws IOException {
-        return all(cmd(2019), "(rtsp://[^<\\s]+)");
+        // The DC-1 lists a movie and a photo link, both the same stream; the camera serves it once.
+        return new ArrayList<>(new java.util.LinkedHashSet<>(all(cmd(2019), "(rtsp://[^<\\s]+)")));
     }
 
     /** Photo names on the card, from FPATH entries under MotorDV/Photo. */
     List<String> photos() throws IOException {
         return all(cmd(3015), "MotorDV\\\\Photo\\\\([^<]+\\.JPG)");
+    }
+
+    /**
+     * The address to give Media3 for a live view link. The camera's LIVE555 server names a new
+     * stream on every DESCRIBE (Content-Base rtsp://192.168.1.254/00000086/, then .../00000087/,
+     * counting in hex) and refuses PLAY on any other address with 404. Media3 sends PLAY to the
+     * address it was given, not to the Content-Base (Viidure uses the Content-Base). So: DESCRIBE
+     * once to learn the count, and give Media3 the next name; its own DESCRIBE then gets that one.
+     */
+    String playable(String link) throws IOException {
+        java.net.URI u = java.net.URI.create(link);
+        try (java.net.Socket s = network.getSocketFactory().createSocket()) {
+            s.connect(new java.net.InetSocketAddress(u.getHost(), u.getPort() > 0 ? u.getPort() : 554), 3000);
+            s.setSoTimeout(5000);
+            s.getOutputStream().write(("DESCRIBE " + link + " RTSP/1.0\r\nCSeq: 1\r\nAccept: application/sdp\r\n\r\n")
+                .getBytes(StandardCharsets.US_ASCII));
+            java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(s.getInputStream(), StandardCharsets.US_ASCII));
+            for (String line; (line = in.readLine()) != null && !line.isEmpty(); ) {
+                java.util.regex.Matcher m = Pattern.compile("(?i)^Content-Base:\\s*(rtsp://[^/]+/)([0-9A-F]{8})/").matcher(line);
+                if (m.find()) return m.group(1) + String.format(Locale.ROOT, "%08X", Long.parseLong(m.group(2), 16) + 1) + "/";
+            }
+        }
+        return link;
     }
 
     void download(String name, File to) throws IOException {
