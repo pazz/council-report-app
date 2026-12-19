@@ -13,8 +13,8 @@ android {
     defaultConfig {
         applicationId "io.github.pazz.councilreport"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,8 +22,33 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Release signing: the key and its passwords live outside the repo, in
+    // ~/.android-keys/council-report-release.properties (storeFile, storePassword, keyAlias,
+    // keyPassword). Without that file, release builds come out unsigned. Keep a copy of the key
+    // somewhere safe: updates to the installed app must be signed with the same key.
+    // Build: npm run build && npx cap sync android && cd android && ./gradlew assembleRelease
+    // (JDK 21), then adb install -r app/build/outputs/apk/release/app-release.apk
+    def keyFile = new File(System.getProperty("user.home"), ".android-keys/council-report-release.properties")
+    signingConfigs {
+        if (keyFile.exists()) {
+            release {
+                def k = new Properties()
+                keyFile.withInputStream { k.load(it) }
+                storeFile file(k.storeFile)
+                storePassword k.storePassword
+                keyAlias k.keyAlias
+                keyPassword k.keyPassword
+            }
+        }
+    }
     buildTypes {
+        // Debug builds use the same key, so either can be installed over the other without
+        // uninstalling (which would delete the app's photos).
+        debug {
+            if (keyFile.exists()) signingConfig signingConfigs.release
+        }
         release {
+            if (keyFile.exists()) signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
