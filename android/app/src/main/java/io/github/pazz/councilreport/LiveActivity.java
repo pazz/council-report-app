@@ -9,6 +9,7 @@ import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
 import android.net.Network;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -72,7 +73,12 @@ public class LiveActivity extends AppCompatActivity {
     private ImageCapture phone;
     private LocationManager lm;
     private Location fix;
-    private final LocationListener onFix = l -> fix = l;
+    private final LocationListener onFix = l -> {
+        fix = l;
+        synchronized (this) {
+            notifyAll(); // wakes a photo waiting for a position
+        }
+    };
 
     private final ActivityResultLauncher<String[]> ask = registerForActivityResult(
         new ActivityResultContracts.RequestMultiplePermissions(),
@@ -238,10 +244,20 @@ public class LiveActivity extends AppCompatActivity {
     @SuppressLint("MissingPermission")
     private void startLocation() {
         lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        // Fused: satellites outdoors, Wi-Fi and phone masts where they can't be seen (as the web app's
+        // geolocation does). Older phones: both providers.
         try {
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, onFix);
+            String[] providers = Build.VERSION.SDK_INT >= 31
+                    ? new String[] {LocationManager.FUSED_PROVIDER}
+                    : new String[] {LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER};
+            for (String p : providers) {
+                if (!lm.hasProvider(p)) continue;
+                lm.requestLocationUpdates(p, 1000, 0, onFix);
+                Location last = lm.getLastKnownLocation(p);
+                if (last != null && (fix == null || last.getTime() > fix.getTime())) fix = last;
+            }
         } catch (SecurityException | IllegalArgumentException e) {
-            lm = null; // no permission or no GPS: photos are saved without a position
+            lm = null; // no permission: photos are saved without a position
         }
     }
 
@@ -447,7 +463,28 @@ public class LiveActivity extends AppCompatActivity {
 
     private Location freshFix() {
         Location l = fix;
-        return l != null && System.currentTimeMillis() - l.getTime() < 15_000 ? l : null;
+        return l != null && System.currentTimeMillis() - l.getTime() < 30_000 ? l : null;
+    }
+
+    // On the io thread: the position when the photo was taken, or failing that the first one to come
+    // within 10 s, or failing that one up to 5 minutes old (better than none; the sheet shows the map).
+    private Location positionFor(Location atShutter) {
+        if (atShutter != null) return atShutter;
+        long until = System.currentTimeMillis() + 10_000;
+        synchronized (this) {
+            Location l;
+            while ((l = freshFix()) == null && System.currentTimeMillis() < until) {
+                try {
+                    wait(until - System.currentTimeMillis());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            if (l != null) return l;
+        }
+        Location old = fix;
+        return old != null && System.currentTimeMillis() - old.getTime() < 300_000 ? old : null;
     }
 
     private File inbox() {
@@ -493,12 +530,14 @@ public class LiveActivity extends AppCompatActivity {
                     for (String n : c.photos()) if (!before.contains(n) && n.endsWith("A.JPG")) fresh.add(n);
                 }
                 if (fresh.isEmpty()) throw new IOException("no new photo on the card");
+                Location pos = null;
                 for (String n : fresh) {
                     File f = new File(inbox(), n);
                     c.download(n, f);
-                    note(f, at, where, "helmet");
+                    pos = positionFor(where);
+                    note(f, at, pos, "helmet");
                 }
-                say("Helmet photo saved" + (where == null ? " (no GPS position)" : ""));
+                say("Helmet photo saved" + (pos == null ? " (no position)" : ""));
             } catch (IOException | InterruptedException e) {
                 say("Helmet photo failed: " + e.getMessage());
             }
@@ -518,8 +557,9 @@ public class LiveActivity extends AppCompatActivity {
             @Override
             public void onImageSaved(@NonNull ImageCapture.OutputFileResults r) {
                 try {
-                    note(f, at, where, "phone");
-                    say("Phone photo saved" + (where == null ? " (no GPS position)" : ""));
+                    Location pos = positionFor(where);
+                    note(f, at, pos, "phone");
+                    say("Phone photo saved" + (pos == null ? " (no position)" : ""));
                 } catch (IOException e) {
                     say("Phone photo failed: " + e.getMessage());
                 }
