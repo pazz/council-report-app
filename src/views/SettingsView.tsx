@@ -77,11 +77,11 @@ export function SettingsView() {
             <input type="checkbox" checked={live.startInLive} onChange={(e) => setLiveOption({ startInLive: e.target.checked })} />
             Open the live view when the app starts
           </label>
-          <p className="hint">Layout when the phone is sideways</p>
+          <p className="hint">Layout</p>
           {(
             [
-              ['edges', 'Picture on the whole screen, buttons at its edges (a tap anywhere presses the nearest)'],
-              ['beside', 'Buttons in a column beside the picture'],
+              ['edges', 'Picture on the whole screen, buttons at its edges, upright or sideways (a tap anywhere presses the nearest)'],
+              ['beside', 'Buttons in a column beside the picture (below it when upright)'],
               ['pages', 'Buttons beside the picture, music on a second page (swipe the buttons)'],
             ] as const
           ).map(([value, text]) => (

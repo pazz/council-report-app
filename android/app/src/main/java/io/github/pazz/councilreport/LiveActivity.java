@@ -149,7 +149,8 @@ public class LiveActivity extends AppCompatActivity {
     private View layout() {
         boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         mode = getSharedPreferences("live", MODE_PRIVATE).getString("layout", "edges");
-        boolean edges = wide && mode.equals("edges");
+        boolean edges = mode.equals("edges"); // upright too: the same, turned a quarter
+        boolean upEdges = edges && !wide;
         edgesMode = edges;
         android.content.SharedPreferences prefs = getSharedPreferences("live", MODE_PRIVATE);
         songSeconds = prefs.getInt("songSeconds", 10);
@@ -167,6 +168,9 @@ public class LiveActivity extends AppCompatActivity {
         Player playing = big != null ? big.getPlayer() : null;
         if (big != null) big.setPlayer(null);
         big = video();
+        // Upright, the 16:9 picture is cropped to fill the screen (only for the view: photos and
+        // recordings are whole).
+        if (upEdges) big.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_ZOOM);
         big.setPlayer(playing);
         picture.addView(big, new FrameLayout.LayoutParams(-1, -1));
         flash = new View(this);
@@ -193,9 +197,25 @@ public class LiveActivity extends AppCompatActivity {
 
         int w = getResources().getDisplayMetrics().widthPixels, h = getResources().getDisplayMetrics().heightPixels;
         View root;
+        int strip = Math.max(dp(88), (w - h * 16 / 9) / 2); // sideways: the strips beside the picture
+        int band = dp(112), top = topInset(); // upright: the rows above and below it
+        if (upEdges) {
+            // Sideways turned a quarter: music in a row at the top, the photo pads and Back in a row
+            // at the bottom (Helmet at the right, under the thumb), in equal thirds.
+            LinearLayout upper = new LinearLayout(this);
+            upper.setPadding(dp(4), top + dp(8), dp(4), dp(8));
+            for (View v : new View[] { prev, play, next }) upper.addView(v, across());
+            picture.addView(upper, new FrameLayout.LayoutParams(-1, band + top, Gravity.TOP));
+            LinearLayout lower = new LinearLayout(this);
+            lower.setPadding(dp(4), dp(8), dp(4), dp(8));
+            View back = pad(R.drawable.ic_back, null, surface, this::finish);
+            back.setContentDescription("Back to the reports");
+            for (View v : new View[] { back, phonePad, helmetPad }) lower.addView(v, across());
+            picture.addView(lower, new FrameLayout.LayoutParams(-1, band, Gravity.BOTTOM));
+            shown.add(back);
+        }
         if (edges) {
-            // The strips beside a 16:9 picture at full height, at least 88 dp wide.
-            int strip = Math.max(dp(88), (w - h * 16 / 9) / 2);
+            if (!upEdges) {
             LinearLayout left = column();
             left.addView(prev, weighted(1));
             left.addView(play, weighted(1)); // three equal thirds on each side, in line across
@@ -209,13 +229,14 @@ public class LiveActivity extends AppCompatActivity {
             back.setContentDescription("Back to the reports");
             right.addView(back, weighted(1));
             picture.addView(right, new FrameLayout.LayoutParams(strip, -1, Gravity.END));
+            shown.add(back);
+            }
             for (View v : new View[] { prev, play, next, helmetPad, phonePad }) {
                 v.setClickable(false); // the picture fires the nearest pad, and sees the hold on Phone
                 v.setLongClickable(false);
                 pads.add(v);
             }
             shown.addAll(pads);
-            shown.add(back);
             for (View v : shown) v.setAlpha(hidden ? 0 : 1);
 
             // The song panel: the name; while seeking also a bar and the times.
@@ -232,7 +253,7 @@ public class LiveActivity extends AppCompatActivity {
             seekBar.setMax(1000);
             seekBar.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
             seekBar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF85858B));
-            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(w - 2 * strip - dp(96), dp(12));
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(upEdges ? w - dp(56) : w - 2 * strip - dp(96), dp(12));
             bp.topMargin = dp(8);
             songPanel.addView(seekBar, bp);
             seekTime = new TextView(this);
@@ -244,7 +265,8 @@ public class LiveActivity extends AppCompatActivity {
             seekTime.setVisibility(View.GONE);
             songPanel.setVisibility(View.GONE);
             FrameLayout.LayoutParams sl = framed(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, dp(12));
-            sl.leftMargin = sl.rightMargin = strip + dp(12);
+            sl.leftMargin = sl.rightMargin = upEdges ? dp(12) : strip + dp(12);
+            if (upEdges) sl.bottomMargin = band + dp(12);
             picture.addView(songPanel, sl);
             root = picture;
         } else {
@@ -298,7 +320,9 @@ public class LiveActivity extends AppCompatActivity {
         thumb.setVisibility(View.GONE);
         thumb.setClipToOutline(true);
         thumb.setBackground(rounded(0xFF19191B, dp(8), HAIRLINE));
-        picture.addView(thumb, framed(dp(128), dp(72), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, dp(56)));
+        FrameLayout.LayoutParams tl = framed(dp(128), dp(72), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, dp(56));
+        if (upEdges) tl.bottomMargin = band + dp(100); // above the song panel
+        picture.addView(thumb, tl);
 
         status = new TextView(this);
         status.setTextColor(TEXT);
@@ -312,9 +336,9 @@ public class LiveActivity extends AppCompatActivity {
                 Dc1Link.hold(this);
             }
         });
-        int side = edges ? Math.max(dp(88), (w - h * 16 / 9) / 2) + dp(12) : dp(12);
         FrameLayout.LayoutParams sp = framed(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, dp(16));
-        sp.leftMargin = sp.rightMargin = side;
+        sp.leftMargin = sp.rightMargin = upEdges ? dp(12) : strip + dp(12);
+        if (upEdges) sp.topMargin = top + band + dp(12);
         if (!edges) {
             sp.topMargin = dp(12);
             sp.leftMargin = sp.rightMargin = dp(80); // between the round buttons
@@ -454,9 +478,24 @@ public class LiveActivity extends AppCompatActivity {
         View root = (View) status.getParent();
         root.getLocationOnScreen(origin);
         phonePad.getLocationOnScreen(at);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
-        lp.rightMargin = root.getWidth() - (at[0] - origin[0]) + dp(12);
-        lp.bottomMargin = Math.max(dp(8), root.getHeight() - (at[1] - origin[1]) - phonePad.getHeight());
+        FrameLayout.LayoutParams lp;
+        if (root.getHeight() > root.getWidth()) { // upright: a row above the Phone pad, smallest at the left
+            chooser.setOrientation(LinearLayout.HORIZONTAL);
+            List<View> chips = new ArrayList<>();
+            for (int i = chooser.getChildCount() - 1; i >= 0; i--) chips.add(chooser.getChildAt(i));
+            chooser.removeAllViews();
+            for (View c : chips) {
+                LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(dp(56), dp(56));
+                cl.setMargins(dp(4), 0, dp(4), 0);
+                chooser.addView(c, cl);
+            }
+            lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            lp.bottomMargin = root.getHeight() - (at[1] - origin[1]) + dp(12);
+        } else {
+            lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+            lp.rightMargin = root.getWidth() - (at[0] - origin[0]) + dp(12);
+            lp.bottomMargin = Math.max(dp(8), root.getHeight() - (at[1] - origin[1]) - phonePad.getHeight());
+        }
         ((FrameLayout) root).addView(chooser, lp);
         main.removeCallbacks(closeLater);
         main.postDelayed(closeLater, byHolding ? 8000 : 4000);
@@ -479,7 +518,9 @@ public class LiveActivity extends AppCompatActivity {
         for (int i = 0; i < chooser.getChildCount(); i++) {
             TextView t = (TextView) chooser.getChildAt(i);
             t.getLocationOnScreen(at);
-            if (rawX >= at[0] - dp(24) && rawX <= at[0] + t.getWidth() + dp(24) && rawY >= at[1] && rawY <= at[1] + t.getHeight()) hit = t;
+            boolean row = chooser.getOrientation() == LinearLayout.HORIZONTAL; // forgiving across the line of choices
+            int sx = row ? 0 : dp(24), sy = row ? dp(24) : 0;
+            if (rawX >= at[0] - sx && rawX <= at[0] + t.getWidth() + sx && rawY >= at[1] - sy && rawY <= at[1] + t.getHeight() + sy) hit = t;
         }
         if (hit == pointed) return;
         if (pointed != null) pointed.setBackground(chip((Float) pointed.getTag() == phoneZoom(), false));
@@ -520,6 +561,20 @@ public class LiveActivity extends AppCompatActivity {
         d.setCornerRadius(radius);
         if (stroke != 0) d.setStroke(strokeWidth, stroke);
         return d;
+    }
+
+    // A pad in a row of equal thirds.
+    private LinearLayout.LayoutParams across() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
+        lp.setMargins(dp(4), 0, dp(4), 0);
+        return lp;
+    }
+
+    // Upright, the camera hole and status bar area at the top (the picture runs under it).
+    private int topInset() {
+        // From the display itself: the window's insets aren't known yet when the screen is first built.
+        android.view.DisplayCutout cut = Build.VERSION.SDK_INT >= 29 && getDisplay() != null ? getDisplay().getCutout() : null;
+        return cut != null ? cut.getSafeInsetTop() : dp(32);
     }
 
     private LinearLayout column() {
