@@ -90,6 +90,18 @@ export function SettingsView() {
               {text}
             </label>
           ))}
+          {live.layout === 'edges' && (
+            <label>
+              Song name after a new song or play
+              <select value={live.songSeconds} onChange={(e) => setLiveOption({ songSeconds: Number(e.target.value) })}>
+                {[0, 5, 10, 20, 30].map((n) => (
+                  <option key={n} value={n}>
+                    {n === 0 ? 'Not shown' : `${n} seconds`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </>
       )}
 

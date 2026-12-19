@@ -135,11 +135,27 @@ public class LiveActivity extends AppCompatActivity {
     private View flash;
     private android.widget.ImageView thumb, playIcon;
     private final List<View> pads = new ArrayList<>(); // what a tap anywhere can fire (edges layout)
+    // Edges layout: the song panel (name, and a bar and times while seeking), shown for a while after
+    // the song changes or starts; and hide mode, where a tap in the middle hides or shows the pads.
+    private boolean edgesMode, hidden;
+    private int songSeconds;
+    private LinearLayout songPanel;
+    private android.widget.ProgressBar seekBar;
+    private TextView seekTime;
+    private final List<View> shown = new ArrayList<>(); // what hide mode hides
+    private String lastTitle;
+    private boolean wasPlaying;
 
     private View layout() {
         boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         mode = getSharedPreferences("live", MODE_PRIVATE).getString("layout", "edges");
         boolean edges = wide && mode.equals("edges");
+        edgesMode = edges;
+        android.content.SharedPreferences prefs = getSharedPreferences("live", MODE_PRIVATE);
+        songSeconds = prefs.getInt("songSeconds", 10);
+        hidden = prefs.getBoolean("hidden", false);
+        shown.clear();
+        songPanel = null;
         boolean paged = mode.equals("pages");
         pads.clear();
         chooser = null; // it belonged to the old screen
@@ -200,11 +216,38 @@ public class LiveActivity extends AppCompatActivity {
                 v.setLongClickable(false);
                 pads.add(v);
             }
-            songView.setBackground(pill(0x99141415));
+            shown.addAll(pads);
+            shown.add(back);
+            for (View v : shown) v.setAlpha(hidden ? 0 : 1);
+
+            // The song panel: the name; while seeking also a bar and the times.
+            songPanel = new LinearLayout(this);
+            songPanel.setOrientation(LinearLayout.VERTICAL);
+            songPanel.setGravity(Gravity.CENTER_HORIZONTAL);
+            songPanel.setBackground(rounded(0x99141415, dp(12), 0));
+            songPanel.setPadding(dp(16), dp(8), dp(16), dp(8));
             songView.setMaxLines(1);
+            songView.setTextColor(TEXT);
+            songView.setPadding(0, 0, 0, 0);
+            songPanel.addView(songView, new LinearLayout.LayoutParams(-2, -2));
+            seekBar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+            seekBar.setMax(1000);
+            seekBar.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+            seekBar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF85858B));
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(w - 2 * strip - dp(96), dp(12));
+            bp.topMargin = dp(8);
+            songPanel.addView(seekBar, bp);
+            seekTime = new TextView(this);
+            seekTime.setTextColor(TEXT_2);
+            seekTime.setTextSize(14);
+            seekTime.setFontFeatureSettings("tnum");
+            songPanel.addView(seekTime, new LinearLayout.LayoutParams(-2, -2));
+            seekBar.setVisibility(View.GONE);
+            seekTime.setVisibility(View.GONE);
+            songPanel.setVisibility(View.GONE);
             FrameLayout.LayoutParams sl = framed(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, dp(12));
             sl.leftMargin = sl.rightMargin = strip + dp(12);
-            picture.addView(songView, sl);
+            picture.addView(songPanel, sl);
             root = picture;
         } else {
             LinearLayout col = column();
@@ -327,6 +370,11 @@ public class LiveActivity extends AppCompatActivity {
         if (!pad.isEnabled()) return;
         pad.setForeground(rounded(0, dp(12), 0xFFFFFFFF, dp(3)));
         main.postDelayed(() -> pad.setForeground(null), 600);
+        if (hidden && edgesMode) { // hide mode: the pad shows for a moment, then fades again
+            pad.animate().cancel();
+            pad.setAlpha(1);
+            pad.animate().alpha(0).setStartDelay(600).setDuration(300).start();
+        }
         ((Runnable) pad.getTag()).run();
     }
 
@@ -539,7 +587,9 @@ public class LiveActivity extends AppCompatActivity {
             watch(e);
             if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && kind == NONE) {
                 closeChooser();
-                tapNearest(e.getX(), e.getY());
+                float fx = e.getX() / getWidth(), fy = e.getY() / getHeight();
+                if (fx > 0.3f && fx < 0.7f && fy > 0.25f && fy < 0.75f) toggleHidden();
+                else tapNearest(e.getX(), e.getY());
             }
             return true;
         }
@@ -603,6 +653,12 @@ public class LiveActivity extends AppCompatActivity {
         android.media.MediaMetadata m = player.getMetadata();
         seekLength = m != null ? m.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION) : 0;
         seekFrom = seekTo = Math.max(0, at);
+        if (songPanel != null) {
+            main.removeCallbacks(hideSongPanel);
+            seekBar.setVisibility(seekLength > 0 ? View.VISIBLE : View.GONE);
+            seekTime.setVisibility(View.VISIBLE);
+            songPanel.setVisibility(View.VISIBLE);
+        }
         return true;
     }
 
@@ -610,11 +666,47 @@ public class LiveActivity extends AppCompatActivity {
         long to = seekFrom + (long) (fraction * 120_000);
         seekTo = Math.max(0, seekLength > 0 ? Math.min(seekLength - 1000, to) : to);
         long by = (seekTo - seekFrom) / 1000;
-        brief((by >= 0 ? "+" : "−") + clock(Math.abs(by) * 1000) + "   " + clock(seekTo) + (seekLength > 0 ? " / " + clock(seekLength) : ""));
+        String text = clock(seekTo) + (seekLength > 0 ? " / " + clock(seekLength) : "") + "   (" + (by >= 0 ? "+" : "−") + clock(Math.abs(by) * 1000) + ")";
+        if (songPanel == null) {
+            brief(text);
+            return;
+        }
+        seekTime.setText(text);
+        if (seekLength > 0) seekBar.setProgress((int) (1000 * seekTo / seekLength));
     }
 
     private void seekEnd() {
         if (player != null) player.getTransportControls().seekTo(seekTo);
+        if (songPanel != null) announce(Math.max(2000, songSeconds * 1000L));
+    }
+
+    // Shows the song panel for a while (the bar and times only until then).
+    private void announce(long ms) {
+        if (songPanel == null) return;
+        main.removeCallbacks(hideSongPanel);
+        if (ms <= 0) {
+            songPanel.setVisibility(View.GONE);
+            return;
+        }
+        songPanel.setVisibility(View.VISIBLE);
+        main.postDelayed(hideSongPanel, ms);
+    }
+
+    private final Runnable hideSongPanel = () -> {
+        if (songPanel == null) return;
+        songPanel.setVisibility(View.GONE);
+        seekBar.setVisibility(View.GONE);
+        seekTime.setVisibility(View.GONE);
+    };
+
+    // Hide mode: only the picture (and the song panel when it has news); the pads still work.
+    private void toggleHidden() {
+        hidden = !hidden;
+        getSharedPreferences("live", MODE_PRIVATE).edit().putBoolean("hidden", hidden).apply();
+        for (View v : shown) {
+            v.animate().cancel();
+            v.animate().alpha(hidden ? 0 : 1).setStartDelay(0).setDuration(200).start();
+        }
     }
 
     private static String clock(long ms) {
@@ -792,9 +884,20 @@ public class LiveActivity extends AppCompatActivity {
         if (!musicAccess()) {
             song.setText("Tap to show the song (allow notification access)");
             song.setVisibility(View.VISIBLE);
+            if (songPanel != null) songPanel.setVisibility(View.VISIBLE);
             return;
         }
-        song.setVisibility(playing() ? View.VISIBLE : View.GONE); // the song shows only while it plays
+        if (edgesMode) {
+            // Announce a new song, or music starting.
+            android.media.MediaMetadata md = player != null ? player.getMetadata() : null;
+            String t = md != null ? md.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) : null;
+            boolean now = playing();
+            boolean news = (t != null && !t.equals(lastTitle) && lastTitle != null) || (now && !wasPlaying);
+            lastTitle = t;
+            wasPlaying = now;
+            song.setVisibility(View.VISIBLE);
+            if (news && now) announce(songSeconds * 1000L);
+        } else song.setVisibility(playing() ? View.VISIBLE : View.GONE); // the song shows only while it plays
         android.media.MediaMetadata m = player != null ? player.getMetadata() : null;
         String title = m != null ? m.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) : null;
         String artist = m != null ? m.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST) : null;

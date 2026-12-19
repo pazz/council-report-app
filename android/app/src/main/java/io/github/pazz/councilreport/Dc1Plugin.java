@@ -25,13 +25,14 @@ public class Dc1Plugin extends Plugin {
         call.resolve();
     }
 
-    /** The live view's options (Settings): startInLive (default true) and layout (edges, beside or pages). */
+    /** The live view's options (Settings): startInLive (default true), layout (edges, beside or pages) and songSeconds (how long the song name shows after a change; 0 never; default 10). */
     @PluginMethod
     public void getLiveOptions(PluginCall call) {
         android.content.SharedPreferences p = getContext().getSharedPreferences("live", android.content.Context.MODE_PRIVATE);
         JSObject o = new JSObject();
         o.put("startInLive", p.getBoolean("startInLive", true));
         o.put("layout", p.getString("layout", "edges"));
+        o.put("songSeconds", p.getInt("songSeconds", 10));
         call.resolve(o);
     }
 
@@ -42,6 +43,8 @@ public class Dc1Plugin extends Plugin {
         if (start != null) e.putBoolean("startInLive", start);
         String layout = call.getString("layout");
         if (layout != null && java.util.Arrays.asList("edges", "beside", "pages").contains(layout)) e.putString("layout", layout);
+        Integer seconds = call.getInt("songSeconds");
+        if (seconds != null && seconds >= 0 && seconds <= 60) e.putInt("songSeconds", seconds);
         e.apply();
         call.resolve();
     }
