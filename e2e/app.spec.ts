@@ -78,7 +78,7 @@ test('a photo is saved even when the GPS never answers', async ({ page }) => {
   })
   await start(page)
   await takePhoto(page)
-  await expect(page.getByText('Saved. Waiting for the GPS position…')).toBeVisible()
+  await expect(page.getByText(/Saved in [\d.]+ s\. Waiting for the GPS position…/)).toBeVisible()
   await expect(page.getByText('1 unreported, 0 spots')).toBeVisible()
 })
 

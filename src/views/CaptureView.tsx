@@ -35,6 +35,7 @@ export function CaptureView() {
   const take = async (file?: File) => {
     if (!file) return
     setStatus('Saving…')
+    const started = performance.now()
     let id: string
     try {
       id = await addSighting(await shrink(file), new Date())
@@ -44,12 +45,14 @@ export function CaptureView() {
     }
     setLastId(id)
     buzz(80)
-    setStatus('Saved. Waiting for the GPS position…')
+    // Shown to tell the app's own work apart from the time spent in the camera app.
+    const saved = `Saved in ${((performance.now() - started) / 1000).toFixed(1)} s.`
+    setStatus(`${saved} Waiting for the GPS position…`)
     // The first request may have timed out while the camera was open: then ask once more.
     const position = fix.current.then((p) => p ?? currentPosition().catch(() => undefined))
     const pos = await Promise.race([position, new Promise<undefined>((r) => setTimeout(r, 30_000))])
     if (!pos) return setStatus('No GPS position: open the photo and set its location on the map.')
-    setStatus('')
+    setStatus(`${saved} Position found.`)
     buzz([60, 80, 60])
     await setLocation([id], pos.coords.latitude, pos.coords.longitude)
   }
