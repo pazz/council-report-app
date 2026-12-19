@@ -188,6 +188,12 @@ public class LiveActivity extends AppCompatActivity {
             LinearLayout right = column();
             right.addView(helmetPad, weighted(2));
             right.addView(phonePad, weighted(1));
+            // Reports (back to the rest of the app) under the Phone pad, in the strip: an exact tap only.
+            View back = pad(R.drawable.ic_menu, null, surface, this::finish);
+            back.setContentDescription("Reports: sightings, spots and settings");
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, dp(56));
+            bl.setMargins(0, dp(4), 0, dp(4));
+            right.addView(back, bl);
             picture.addView(right, new FrameLayout.LayoutParams(strip, -1, Gravity.END));
             for (View v : new View[] { prev, play, next, helmetPad, phonePad }) {
                 v.setClickable(false); // the picture fires the nearest pad, and sees the hold on Phone
@@ -279,11 +285,8 @@ public class LiveActivity extends AppCompatActivity {
         lensBtn = round(R.drawable.ic_switch_camera, "Switch lens", v -> nextLens());
         lensBtn.setEnabled(cam != null && lens >= 0);
         if (edges) {
-            // Reports at the bottom right of the picture, next to the photo pads; the lens is a swipe
-            // (lensBtn stays, hidden, as the "switch under way" flag).
-            FrameLayout.LayoutParams rl = framed(dp(56), dp(56), Gravity.BOTTOM | Gravity.END, dp(12));
-            rl.rightMargin = Math.max(dp(88), (w - h * 16 / 9) / 2) + dp(12);
-            picture.addView(reports, rl);
+            // Reports is a pad under Phone (above); the lens is a swipe (lensBtn stays, hidden, as the
+            // "switch under way" flag).
             lensBtn.setVisibility(View.GONE);
             picture.addView(lensBtn, framed(0, 0, Gravity.TOP, 0));
         } else {
@@ -407,7 +410,7 @@ public class LiveActivity extends AppCompatActivity {
         phonePad.getLocationOnScreen(at);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
         lp.rightMargin = root.getWidth() - (at[0] - origin[0]) + dp(12);
-        lp.bottomMargin = dp(80); // above the reports button
+        lp.bottomMargin = Math.max(dp(8), root.getHeight() - (at[1] - origin[1]) - phonePad.getHeight());
         ((FrameLayout) root).addView(chooser, lp);
         main.removeCallbacks(closeLater);
         main.postDelayed(closeLater, byHolding ? 8000 : 4000);
