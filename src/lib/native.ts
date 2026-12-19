@@ -10,7 +10,8 @@ interface InboxItem {
 }
 export interface LiveOptions {
   startInLive: boolean // open the live view when the app starts
-  musicPages: boolean // music controls on a second page of buttons, instead of below the photo buttons
+  // edges: picture on the whole screen, pads beside it; beside: a column of pads; pages: music on a second page
+  layout: 'edges' | 'beside' | 'pages'
 }
 interface Dc1Plugin {
   openLive(): Promise<void>

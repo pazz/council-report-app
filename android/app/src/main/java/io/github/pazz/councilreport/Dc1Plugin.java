@@ -25,23 +25,23 @@ public class Dc1Plugin extends Plugin {
         call.resolve();
     }
 
-    /** The live view's options (Settings): startInLive (default true) and musicPages (default false). */
+    /** The live view's options (Settings): startInLive (default true) and layout (edges, beside or pages). */
     @PluginMethod
     public void getLiveOptions(PluginCall call) {
         android.content.SharedPreferences p = getContext().getSharedPreferences("live", android.content.Context.MODE_PRIVATE);
         JSObject o = new JSObject();
         o.put("startInLive", p.getBoolean("startInLive", true));
-        o.put("musicPages", p.getBoolean("musicPages", false));
+        o.put("layout", p.getString("layout", "edges"));
         call.resolve(o);
     }
 
     @PluginMethod
     public void setLiveOptions(PluginCall call) {
         android.content.SharedPreferences.Editor e = getContext().getSharedPreferences("live", android.content.Context.MODE_PRIVATE).edit();
-        for (String key : new String[] { "startInLive", "musicPages" }) {
-            Boolean v = call.getBoolean(key);
-            if (v != null) e.putBoolean(key, v);
-        }
+        Boolean start = call.getBoolean("startInLive");
+        if (start != null) e.putBoolean("startInLive", start);
+        String layout = call.getString("layout");
+        if (layout != null && java.util.Arrays.asList("edges", "beside", "pages").contains(layout)) e.putString("layout", layout);
         e.apply();
         call.resolve();
     }

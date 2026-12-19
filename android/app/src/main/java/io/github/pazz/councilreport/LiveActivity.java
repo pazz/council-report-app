@@ -71,7 +71,7 @@ public class LiveActivity extends AppCompatActivity {
     private Network network;
     private PlayerView big;
     private TextView status;
-    private Button helmet;
+    private View helmet;
     private ImageCapture phone;
     private LocationManager lm;
     private Location fix;
@@ -112,31 +112,35 @@ public class LiveActivity extends AppCompatActivity {
 
     // Upright, the picture (16:9) sits at the top at full width and the buttons fill the rest;
     // turned sideways, the picture fills the screen and the buttons stand in a column beside it.
-    // The live view is the app's main screen, used on the handlebars, sideways, at a glance:
-    // - the picture as large as possible, with two round buttons on it: reports (top left, back to the
-    //   rest of the app) and lens (top right; a sideways swipe on the picture does the same);
-    // - the status line only when something needs attention (or briefly after a photo);
-    // - big buttons, at least 64 dp: helmet photo (biggest, red), phone photo, music.
-    // Music sits below the photo buttons, or on a second page of the buttons (swipe them sideways),
-    // as chosen in Settings ("musicPages"; Dc1Plugin.setLiveOptions).
-    private boolean musicPages;
-    private int page; // 0 photo buttons, 1 music (pages layout only)
+    // The live view is the app's main screen, used on the handlebars, sideways, at a glance. Its look
+    // (with the unslop and mobile-app-ui-design skills): quiet graphite, white line icons (lucide), red
+    // only on the helmet shutter, and a thin white stroke, like lane paint, on the pad that just fired.
+    // Three layouts, chosen in Settings ("layout"; Dc1Plugin.setLiveOptions):
+    // - edges (default): the picture fills the screen; pads stand in the strips beside it, music on the
+    //   left, photos on the right; a tap anywhere fires the nearest pad;
+    // - beside: the picture, and a column of pads beside it (below it when upright);
+    // - pages: the same, with music on a second page of pads (swipe the pads sideways).
+    // Everywhere: round buttons on the picture for the reports (back to the rest of the app) and the
+    // lens; a sideways swipe on the picture also switches the lens.
+    private static final int SURFACE = 0xCC19191B, RAISED = 0xFF232325, SHUTTER = 0xFFB3261E;
+    private static final int TEXT = 0xFFEDEDED, TEXT_2 = 0xFFA1A1A6, HAIRLINE = 0x14EDEDED;
+    private String mode;
+    private int page; // 0 photo pads, 1 music (pages layout only)
     private View flash;
-    private android.widget.ImageView thumb;
+    private android.widget.ImageView thumb, playIcon;
+    private final List<View> pads = new ArrayList<>(); // what a tap anywhere can fire (edges layout)
 
     private View layout() {
         boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-        musicPages = getSharedPreferences("live", MODE_PRIVATE).getBoolean("musicPages", false);
+        mode = getSharedPreferences("live", MODE_PRIVATE).getString("layout", "edges");
+        boolean edges = wide && mode.equals("edges");
+        boolean paged = mode.equals("pages");
+        pads.clear();
         CharSequence said = status != null ? status.getText() : "Connecting to the helmet camera… (press its button twice)";
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.BLACK);
-        // Sideways, the picture may run past the phone's front camera hole; upright, the status line
-        // stays clear of it.
-        root.setFitsSystemWindows(!wide);
 
-        // The picture, and what floats on it.
-        Swipe picture = new Swipe(this, dir -> nextLens());
+        // The picture, and what floats on it. In the edges layout this is the whole screen.
+        Swipe picture = new Swipe(this, dir -> nextLens(), edges ? this::tapNearest : null);
+        picture.setBackgroundColor(0xFF0F0F10);
         Player playing = big != null ? big.getPlayer() : null;
         if (big != null) big.setPlayer(null);
         big = video();
@@ -146,16 +150,99 @@ public class LiveActivity extends AppCompatActivity {
         flash.setBackgroundColor(Color.WHITE);
         flash.setAlpha(0);
         picture.addView(flash, new FrameLayout.LayoutParams(-1, -1));
+
+        View helmetPad = pad(R.drawable.ic_camera, "Helmet", SHUTTER, this::helmetPhoto);
+        helmet = helmetPad;
+        helmet.setEnabled(cam != null);
+        View phonePad = pad(R.drawable.ic_smartphone, "Phone", SURFACE, this::phonePhoto);
+        View prev = pad(R.drawable.ic_skip_back, null, SURFACE, () -> music(KeyEvent.KEYCODE_MEDIA_PREVIOUS));
+        View play = pad(R.drawable.ic_play, null, SURFACE, () -> music(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+        playIcon = (android.widget.ImageView) ((LinearLayout) play).getChildAt(0);
+        View next = pad(R.drawable.ic_skip_forward, null, SURFACE, () -> music(KeyEvent.KEYCODE_MEDIA_NEXT));
+        prev.setContentDescription("Previous song");
+        next.setContentDescription("Next song");
+        TextView songView = trackLine();
+
+        int w = getResources().getDisplayMetrics().widthPixels, h = getResources().getDisplayMetrics().heightPixels;
+        View root;
+        if (edges) {
+            // The strips beside a 16:9 picture at full height, at least 88 dp wide.
+            int strip = Math.max(dp(88), (w - h * 16 / 9) / 2);
+            LinearLayout left = column();
+            left.addView(prev, weighted(1));
+            left.addView(play, weighted(1.4f));
+            left.addView(next, weighted(1));
+            picture.addView(left, new FrameLayout.LayoutParams(strip, -1, Gravity.START));
+            LinearLayout right = column();
+            right.addView(helmetPad, weighted(2));
+            right.addView(phonePad, weighted(1));
+            picture.addView(right, new FrameLayout.LayoutParams(strip, -1, Gravity.END));
+            for (View v : new View[] { prev, play, next, helmetPad, phonePad }) {
+                v.setClickable(false); // the picture fires the nearest pad
+                pads.add(v);
+            }
+            songView.setBackground(pill(0x99141415));
+            songView.setMaxLines(1);
+            FrameLayout.LayoutParams sl = framed(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, dp(12));
+            sl.leftMargin = sl.rightMargin = strip + dp(12);
+            picture.addView(songView, sl);
+            root = picture;
+        } else {
+            LinearLayout col = column();
+            if (!paged || page == 0) {
+                col.addView(helmetPad, weighted(3));
+                col.addView(phonePad, weighted(2));
+            }
+            if (!paged || page == 1) {
+                col.addView(songView, new LinearLayout.LayoutParams(-1, -2));
+                LinearLayout row = new LinearLayout(this);
+                row.addView(prev, new LinearLayout.LayoutParams(0, -1, 1));
+                row.addView(play, new LinearLayout.LayoutParams(0, -1, 1.4f));
+                row.addView(next, new LinearLayout.LayoutParams(0, -1, 1));
+                for (View v : new View[] { prev, play, next }) ((LinearLayout.LayoutParams) v.getLayoutParams()).setMargins(dp(4), 0, dp(4), 0);
+                col.addView(row, weighted(paged ? 3 : 2));
+            }
+            if (paged && page == 1) col.addView(helmetPad, weighted(1.3f));
+            View panel = col;
+            if (paged) {
+                TextView dots = new TextView(this);
+                dots.setText(page == 0 ? "Photos  ·  swipe for music" : "Music  ·  swipe for photos");
+                dots.setTextColor(TEXT_2);
+                dots.setTextSize(13);
+                dots.setGravity(Gravity.CENTER);
+                col.addView(dots, new LinearLayout.LayoutParams(-1, dp(24)));
+                Swipe pages = new Swipe(this, dir -> {
+                    page = page == 0 ? 1 : 0;
+                    setContentView(layout());
+                }, null);
+                pages.addView(col, new FrameLayout.LayoutParams(-1, -1));
+                panel = pages;
+            }
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+            box.setBackgroundColor(0xFF0F0F10);
+            box.setFitsSystemWindows(!wide); // upright, clear of the status bar area and camera hole
+            if (wide) {
+                box.addView(picture, new LinearLayout.LayoutParams(0, -1, 1));
+                box.addView(panel, new LinearLayout.LayoutParams(paged && page == 1 ? w * 45 / 100 : dp(260), -1));
+            } else {
+                box.addView(picture, new LinearLayout.LayoutParams(-1, (paged && page == 1 ? w * 2 / 3 : w) * 9 / 16));
+                box.addView(panel, new LinearLayout.LayoutParams(-1, 0, 1));
+            }
+            root = box;
+        }
+
+        // On the picture: thumbnail of the last photo, status, reports and lens.
         thumb = new android.widget.ImageView(this);
         thumb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
         thumb.setVisibility(View.GONE);
-        thumb.setBackgroundColor(Color.WHITE);
-        thumb.setPadding(dp(2), dp(2), dp(2), dp(2));
-        picture.addView(thumb, framed(dp(128), dp(72), Gravity.BOTTOM | Gravity.START, dp(12)));
+        thumb.setClipToOutline(true);
+        thumb.setBackground(rounded(0xFF19191B, dp(8), HAIRLINE));
+        picture.addView(thumb, framed(dp(128), dp(72), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, dp(56)));
 
         status = new TextView(this);
-        status.setTextColor(Color.WHITE);
-        status.setTextSize(18);
+        status.setTextColor(TEXT);
+        status.setTextSize(16);
         status.setPadding(dp(16), dp(8), dp(16), dp(8));
         status.setGravity(Gravity.CENTER);
         // After "not found", a tap asks Android again (and shows its dialog).
@@ -165,85 +252,112 @@ public class LiveActivity extends AppCompatActivity {
                 Dc1Link.hold(this);
             }
         });
-        FrameLayout.LayoutParams sp = framed(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, dp(12));
-        sp.leftMargin = sp.rightMargin = dp(88); // between the round buttons
+        int side = edges ? Math.max(dp(88), (w - h * 16 / 9) / 2) + dp(12) : dp(12);
+        FrameLayout.LayoutParams sp = framed(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, dp(80));
+        sp.leftMargin = sp.rightMargin = side;
+        if (!edges) {
+            sp.topMargin = dp(12);
+            sp.leftMargin = sp.rightMargin = dp(80); // between the round buttons
+        }
         picture.addView(status, sp);
         show(said.toString());
 
-        Button reports = round("☰", "Reports: sightings, spots and settings", v -> finish());
-        picture.addView(reports, framed(dp(64), dp(64), Gravity.TOP | Gravity.START, dp(12)));
-        lensBtn = round("🔄", "Switch lens", v -> nextLens());
+        View reports = round(R.drawable.ic_menu, "Reports: sightings, spots and settings", v -> finish());
+        lensBtn = round(R.drawable.ic_switch_camera, "Switch lens", v -> nextLens());
         lensBtn.setEnabled(cam != null && lens >= 0);
-        lensBtn.setText(lensText());
-        picture.addView(lensBtn, framed(dp(64), dp(64), Gravity.TOP | Gravity.END, dp(12)));
-
-        // The buttons.
-        helmet = button("📷  Helmet", 0xFFB3261E, v -> helmetPhoto());
-        helmet.setTextSize(26);
-        helmet.setEnabled(cam != null);
-        Button phoneBtn = button("📱  Phone", 0xFF2C5F4F, v -> phonePhoto());
-        LinearLayout music = musicRow();
-        TextView songView = trackLine();
-        View panel;
-        if (!musicPages) {
-            LinearLayout col = column();
-            col.addView(helmet, weighted(3));
-            col.addView(phoneBtn, weighted(2));
-            col.addView(songView, new LinearLayout.LayoutParams(-1, -2));
-            col.addView(music, weighted(2));
-            panel = col;
+        if (edges) {
+            // Top centre, side by side: away from the pads, so a tap meant for a pad never hits them.
+            FrameLayout.LayoutParams rl = framed(dp(56), dp(56), Gravity.TOP | Gravity.CENTER_HORIZONTAL, dp(12));
+            rl.leftMargin = 0;
+            rl.rightMargin = dp(72);
+            picture.addView(reports, rl);
+            FrameLayout.LayoutParams ll = framed(dp(56), dp(56), Gravity.TOP | Gravity.CENTER_HORIZONTAL, dp(12));
+            ll.leftMargin = dp(72);
+            ll.rightMargin = 0;
+            picture.addView(lensBtn, ll);
         } else {
-            LinearLayout col = column();
-            if (page == 0) {
-                col.addView(helmet, weighted(3));
-                col.addView(phoneBtn, weighted(2));
-            } else {
-                songView.setTextSize(20);
-                songView.setMaxLines(3);
-                col.addView(songView, new LinearLayout.LayoutParams(-1, -2));
-                for (int i = 0; i < music.getChildCount(); i++) ((Button) music.getChildAt(i)).setTextSize(44);
-                col.addView(music, weighted(3));
-                helmet.setText("📷  Helmet");
-                helmet.setTextSize(20);
-                col.addView(helmet, weighted(1.3f));
-            }
-            TextView dots = new TextView(this);
-            dots.setText(page == 0 ? "●  ○   swipe for music" : "○  ●   swipe for photos");
-            dots.setTextColor(0x99FFFFFF);
-            dots.setTextSize(13);
-            dots.setGravity(Gravity.CENTER);
-            col.addView(dots, new LinearLayout.LayoutParams(-1, dp(24)));
-            Swipe pages = new Swipe(this, dir -> {
-                page = page == 0 ? 1 : 0;
-                setContentView(layout());
-            });
-            pages.addView(col, new FrameLayout.LayoutParams(-1, -1));
-            panel = pages;
+            picture.addView(reports, framed(dp(56), dp(56), Gravity.TOP | Gravity.START, dp(12)));
+            picture.addView(lensBtn, framed(dp(56), dp(56), Gravity.TOP | Gravity.END, dp(12)));
         }
-
-        int w = getResources().getDisplayMetrics().widthPixels;
-        if (wide) {
-            root.addView(picture, new LinearLayout.LayoutParams(0, -1, 1));
-            // The music page takes more room; the picture shrinks a little.
-            root.addView(panel, new LinearLayout.LayoutParams(musicPages && page == 1 ? w * 45 / 100 : dp(260), -1));
-        } else {
-            root.addView(picture, new LinearLayout.LayoutParams(-1, (musicPages && page == 1 ? w * 2 / 3 : w) * 9 / 16));
-            root.addView(panel, new LinearLayout.LayoutParams(-1, 0, 1));
-        }
+        showTrack();
         return root;
+    }
+
+    // A pad: a line icon, and a short label under it when given, on a rounded surface.
+    private View pad(int icon, String label, int fill, Runnable action) {
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.setGravity(Gravity.CENTER);
+        p.setBackground(rounded(fill, dp(12), fill == SHUTTER ? 0 : HAIRLINE));
+        android.widget.ImageView i = new android.widget.ImageView(this);
+        i.setImageResource(icon);
+        p.addView(i, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        if (label != null) {
+            TextView t = new TextView(this);
+            t.setText(label);
+            t.setTextColor(TEXT);
+            t.setTextSize(16);
+            t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+            t.setPadding(0, dp(4), 0, 0);
+            t.setGravity(Gravity.CENTER);
+            p.addView(t, new LinearLayout.LayoutParams(-2, -2));
+            p.setContentDescription(label + " photo");
+        }
+        p.setTag(action);
+        p.setOnClickListener(v -> fire(v));
+        return p;
+    }
+
+    // Runs a pad's action, and marks the pad with the white stroke for a moment.
+    private void fire(View pad) {
+        if (!pad.isEnabled()) return;
+        pad.setForeground(rounded(0, dp(12), 0xFFFFFFFF, dp(3)));
+        main.postDelayed(() -> pad.setForeground(null), 600);
+        ((Runnable) pad.getTag()).run();
+    }
+
+    // Edges layout: a tap anywhere on the picture fires the nearest pad.
+    private void tapNearest(float x, float y) {
+        View best = null;
+        double bestD = Double.MAX_VALUE;
+        int[] at = new int[2], origin = new int[2];
+        ((View) pads.get(0).getParent().getParent()).getLocationOnScreen(origin);
+        for (View v : pads) {
+            v.getLocationOnScreen(at);
+            float l = at[0] - origin[0], t = at[1] - origin[1];
+            double dx = Math.max(0, Math.max(l - x, x - (l + v.getWidth())));
+            double dy = Math.max(0, Math.max(t - y, y - (t + v.getHeight())));
+            double d = Math.hypot(dx, dy);
+            if (d < bestD) {
+                bestD = d;
+                best = v;
+            }
+        }
+        if (best != null) fire(best);
+    }
+
+    private android.graphics.drawable.GradientDrawable rounded(int fill, int radius, int stroke) {
+        return rounded(fill, radius, stroke, dp(1));
+    }
+
+    private android.graphics.drawable.GradientDrawable rounded(int fill, int radius, int stroke, int strokeWidth) {
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+        d.setColor(fill);
+        d.setCornerRadius(radius);
+        if (stroke != 0) d.setStroke(strokeWidth, stroke);
+        return d;
     }
 
     private LinearLayout column() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(4), dp(4), dp(4), dp(4));
+        col.setPadding(dp(8), dp(8), dp(8), dp(8));
         return col;
     }
 
     private LinearLayout.LayoutParams weighted(float weight) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, weight);
         lp.setMargins(0, dp(4), 0, dp(4));
-        lp.height = 0;
         return lp;
     }
 
@@ -253,38 +367,40 @@ public class LiveActivity extends AppCompatActivity {
         return lp;
     }
 
-    // A round, see-through button on the picture.
-    private Button round(String text, String spoken, View.OnClickListener click) {
-        Button b = new Button(this);
-        b.setText(text);
+    // A round, see-through button on the picture, with a line icon.
+    private View round(int icon, String spoken, View.OnClickListener click) {
+        android.widget.ImageButton b = new android.widget.ImageButton(this);
+        b.setImageResource(icon);
+        b.setScaleType(android.widget.ImageView.ScaleType.CENTER);
         b.setContentDescription(spoken);
-        b.setTextSize(24);
-        b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
-        b.setPadding(0, 0, 0, 0);
-        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        android.graphics.drawable.GradientDrawable bg = rounded(0x99141415, dp(28), HAIRLINE);
         bg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        bg.setColor(0x99000000);
-        bg.setStroke(dp(1), 0x66FFFFFF);
         b.setBackground(bg);
         b.setOnClickListener(click);
         return b;
     }
 
-    // Passes taps to its children, but takes a sideways swipe for itself.
+    // Passes taps to its children, but takes a sideways swipe for itself; a tap that no child takes
+    // goes to onTap, when given.
     private static final class Swipe extends FrameLayout {
         interface OnSwipe {
             void swiped(int direction);
         }
 
+        interface OnTap {
+            void tapped(float x, float y);
+        }
+
         private final OnSwipe onSwipe;
+        private final OnTap onTap;
         private final int slop;
         private float x0, y0;
         private boolean taken;
 
-        Swipe(Context ctx, OnSwipe onSwipe) {
+        Swipe(Context ctx, OnSwipe onSwipe, OnTap onTap) {
             super(ctx);
             this.onSwipe = onSwipe;
+            this.onTap = onTap;
             slop = android.view.ViewConfiguration.get(ctx).getScaledTouchSlop() * 4;
         }
 
@@ -296,6 +412,8 @@ public class LiveActivity extends AppCompatActivity {
         @Override
         public boolean onTouchEvent(android.view.MotionEvent e) {
             watch(e);
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && !taken && onTap != null
+                    && Math.hypot(e.getX() - x0, e.getY() - y0) < slop) onTap.tapped(e.getX(), e.getY());
             return true;
         }
 
@@ -324,40 +442,20 @@ public class LiveActivity extends AppCompatActivity {
     // song, whether it plays, and direct control. Without, the buttons send Android's media keys,
     // which go to the app that last played sound, and the song line offers to ask for access.
     private TextView song;
-    private Button playBtn;
     private android.media.session.MediaController player;
     private android.media.session.MediaSessionManager sessions;
 
-    private LinearLayout musicRow() {
-        LinearLayout row = new LinearLayout(this);
-        int[] keys = { KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_NEXT };
-        String[] labels = { "⏮", "⏯", "⏭" };
-        String[] spoken = { "Previous song", "Play or pause", "Next song" };
-        for (int i = 0; i < 3; i++) {
-            int key = keys[i];
-            Button b = button(labels[i], 0xFF1F3A5F, v -> music(key));
-            b.setTextSize(30);
-            b.setContentDescription(spoken[i]);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, i == 1 ? 1.4f : 1);
-            lp.setMargins(dp(2), dp(2), dp(2), dp(2));
-            row.addView(b, lp);
-            if (i == 1) playBtn = b;
-        }
-        return row;
-    }
-
     private TextView trackLine() {
         song = new TextView(this);
-        song.setTextColor(Color.WHITE);
-        song.setTextSize(16);
+        song.setTextColor(TEXT_2);
+        song.setTextSize(14);
         song.setMaxLines(2);
         song.setEllipsize(android.text.TextUtils.TruncateAt.END);
         song.setGravity(Gravity.CENTER_VERTICAL);
-        song.setPadding(dp(8), dp(2), dp(8), dp(2));
+        song.setPadding(dp(12), dp(4), dp(12), dp(4));
         song.setOnClickListener(v -> {
             if (!musicAccess()) startActivity(new android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
         });
-        showTrack();
         return song;
     }
 
@@ -425,12 +523,12 @@ public class LiveActivity extends AppCompatActivity {
 
     private void showTrack() {
         if (song == null) return;
-        if (playBtn != null) {
-            playBtn.setText(player == null ? "⏯" : playing() ? "⏸" : "▶");
-            playBtn.setContentDescription(player == null ? "Play or pause" : playing() ? "Pause" : "Play");
+        if (playIcon != null) {
+            playIcon.setImageResource(playing() ? R.drawable.ic_pause : R.drawable.ic_play);
+            ((View) playIcon.getParent()).setContentDescription(playing() ? "Pause" : "Play");
         }
         if (!musicAccess()) {
-            song.setText("Tap to show the song here (allow notification access)");
+            song.setText("Tap to show the song (allow notification access)");
             return;
         }
         android.media.MediaMetadata m = player != null ? player.getMetadata() : null;
@@ -495,19 +593,10 @@ public class LiveActivity extends AppCompatActivity {
     // 2 front big with rear as an inset, 3 rear big with front as an inset (3 is missing from the
     // camera's own list, 3031, but its button cycles through it). -1 until read from the camera.
     private volatile int lens = -1;
-    private Button lensBtn;
+    private View lensBtn;
 
     private String lensLabel() {
         return "Lens: " + (lens == 0 ? "front" : lens == 1 ? "rear" : lens == 2 ? "front + rear" : lens == 3 ? "rear + front" : "…");
-    }
-
-    // On the round lens button: the symbol, and the lens in small letters.
-    private CharSequence lensText() {
-        String which = lens == 0 ? "front" : lens == 1 ? "rear" : lens == 2 ? "F+R" : lens == 3 ? "R+F" : "";
-        String icon = "🔄";
-        android.text.SpannableString t = new android.text.SpannableString(icon + (which.isEmpty() ? "" : "\n" + which));
-        t.setSpan(new android.text.style.RelativeSizeSpan(0.5f), icon.length(), t.length(), 0);
-        return t;
     }
 
     private void nextLens() {
@@ -537,7 +626,7 @@ public class LiveActivity extends AppCompatActivity {
                 say("Could not switch the lens: " + e.getMessage());
             }
             main.post(() -> {
-                lensBtn.setText(lensText());
+                lensBtn.setContentDescription("Switch lens (now " + lensLabel().substring(6) + ")");
                 lensBtn.setEnabled(cam != null);
                 say(lensLabel());
             });
@@ -743,7 +832,7 @@ public class LiveActivity extends AppCompatActivity {
             main.post(() -> {
                 if (cam != c) return;
                 helmet.setEnabled(true);
-                lensBtn.setText(lensText());
+                lensBtn.setContentDescription("Switch lens (now " + lensLabel().substring(6) + ")");
                 lensBtn.setEnabled(lens >= 0);
             });
             play(links);

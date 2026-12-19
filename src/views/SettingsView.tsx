@@ -77,15 +77,19 @@ export function SettingsView() {
             <input type="checkbox" checked={live.startInLive} onChange={(e) => setLiveOption({ startInLive: e.target.checked })} />
             Open the live view when the app starts
           </label>
-          <p className="hint">Music controls</p>
-          <label className="check">
-            <input type="radio" name="music" checked={!live.musicPages} onChange={() => setLiveOption({ musicPages: false })} />
-            Below the photo buttons
-          </label>
-          <label className="check">
-            <input type="radio" name="music" checked={live.musicPages} onChange={() => setLiveOption({ musicPages: true })} />
-            On a second page: swipe the buttons sideways
-          </label>
+          <p className="hint">Layout when the phone is sideways</p>
+          {(
+            [
+              ['edges', 'Picture on the whole screen, buttons at its edges (a tap anywhere presses the nearest)'],
+              ['beside', 'Buttons in a column beside the picture'],
+              ['pages', 'Buttons beside the picture, music on a second page (swipe the buttons)'],
+            ] as const
+          ).map(([value, text]) => (
+            <label className="check" key={value}>
+              <input type="radio" name="layout" checked={live.layout === value} onChange={() => setLiveOption({ layout: value })} />
+              {text}
+            </label>
+          ))}
         </>
       )}
 
