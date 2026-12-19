@@ -1,0 +1,29 @@
+import { Capacitor, registerPlugin } from '@capacitor/core'
+
+// The helmet camera plugin, only present in the Android app (android/.../Dc1Plugin.java).
+interface InboxItem {
+  path: string
+  takenAt: string
+  source: 'helmet' | 'phone'
+  lat?: number
+  lon?: number
+}
+interface Dc1Plugin {
+  openLive(): Promise<void>
+  inbox(): Promise<{ items: InboxItem[] }>
+  remove(o: { paths: string[] }): Promise<void>
+}
+
+export const isNative = Capacitor.isNativePlatform()
+export const Dc1 = registerPlugin<Dc1Plugin>('Dc1')
+
+// Moves photos taken in the live view into the database; each is deleted from the inbox only once saved.
+export async function importInbox(save: (photo: Blob, item: InboxItem) => Promise<unknown>): Promise<number> {
+  const { items } = await Dc1.inbox()
+  for (const item of items) {
+    const photo = await (await fetch(Capacitor.convertFileSrc(item.path))).blob()
+    await save(photo, item)
+    await Dc1.remove({ paths: [item.path] })
+  }
+  return items.length
+}

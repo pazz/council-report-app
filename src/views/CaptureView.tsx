@@ -8,6 +8,7 @@ import { photoInfo } from '../lib/time'
 import { SightingSheet } from '../components/SightingSheet'
 import { Place } from '../components/Place'
 import { useObjectUrl } from '../lib/useObjectUrl'
+import { Dc1, importInbox, isNative } from '../lib/native'
 
 // Felt, not read: one pulse when the photo is saved, two when its position is known.
 const buzz = (pattern: number | number[]) => navigator.vibrate?.(pattern)
@@ -23,6 +24,28 @@ export function CaptureView() {
   }, [])
   const [open, setOpen] = useState(false)
   const [status, setStatus] = useState('')
+  // Android app: bring in photos taken in the helmet live view whenever the app comes back to the front.
+  useEffect(() => {
+    if (!isNative) return
+    const pull = () =>
+      importInbox(async (photo, item) => {
+        setLastId(
+          await addSighting(
+            await shrink(photo),
+            new Date(item.takenAt),
+            item.lat,
+            item.lon,
+            item.source === 'helmet' ? 'Helmet camera' : undefined,
+          ),
+        )
+      })
+        .then((n) => n && setStatus(`Added ${n} photo${n === 1 ? '' : 's'} from the live view.`))
+        .catch((e) => setStatus('Could not import from the live view: ' + (e as Error).message))
+    void pull()
+    const onShow = () => document.visibilityState === 'visible' && void pull()
+    document.addEventListener('visibilitychange', onShow)
+    return () => document.removeEventListener('visibilitychange', onShow)
+  }, [])
   const last = useLiveQuery(() => (lastId ? db.sightings.get(lastId) : undefined), [lastId])
   const url = useObjectUrl(last?.photo ?? null)
   const counts = useLiveQuery(async () => {
@@ -123,6 +146,11 @@ export function CaptureView() {
           />
         </label>
       </p>
+      {isNative && (
+        <button type="button" className="shutter live" onClick={() => void Dc1.openLive()}>
+          Helmet live view
+        </button>
+      )}
       {/* At the bottom, within thumb reach, and as big as the screen allows: this is used on the road. */}
       <label className="shutter">
         <svg viewBox="0 0 24 24" aria-hidden="true">

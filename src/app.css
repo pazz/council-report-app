@@ -410,6 +410,18 @@ input.plate {
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
+/* Android app: the helmet live view shares the space with the phone shutter. */
+.shutter.live {
+  border: 0;
+  font: inherit;
+  font-size: 1.6rem;
+  font-weight: 700;
+  background: var(--color-text);
+  color: var(--color-bg);
+}
+.capture:has(.live) .shutter {
+  min-height: 20vh;
+}
 .shutter:active {
   filter: brightness(0.85);
 }
