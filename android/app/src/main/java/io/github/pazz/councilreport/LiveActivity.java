@@ -1574,6 +1574,9 @@ public class LiveActivity extends AppCompatActivity {
         File f = new File(inbox(), "phone-" + at.getTime() + ".jpg");
         say("Phone photo…");
         flashNow();
+        // Upright or sideways as the screen is now: the camera was set up for the screen as it was when
+        // the live view opened, and turning the phone rebuilds the screen without restarting it.
+        if (getDisplay() != null) phone.setTargetRotation(getDisplay().getRotation());
         phone.takePicture(new ImageCapture.OutputFileOptions.Builder(f).build(), io, new ImageCapture.OnImageSavedCallback() {
             @Override
             public void onImageSaved(@NonNull ImageCapture.OutputFileResults r) {
