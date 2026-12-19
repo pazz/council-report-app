@@ -3,9 +3,20 @@ import { generateId } from '../lib/id'
 import { locate, nearestSpot } from '../lib/geo'
 import type { Sighting, Spot } from '../types'
 
-export async function addSighting(photo: Blob, takenAt: Date, lat?: number, lon?: number, note?: string): Promise<string> {
+export async function addSighting(photo: Blob, takenAt: Date, lat?: number, lon?: number, note?: string, source?: string): Promise<string> {
   const id = generateId()
-  await db.sightings.add({ id, photo, takenAt: takenAt.toISOString(), lat, lon, note, reportedAt: [], createdAt: new Date().toISOString() })
+  const createdAt = new Date().toISOString()
+  await db.sightings.add({
+    id,
+    photo,
+    takenAt: takenAt.toISOString(),
+    lat,
+    lon,
+    note,
+    ...(source && { source }),
+    reportedAt: [],
+    createdAt,
+  })
   navigator.storage?.persist?.().catch(() => {})
   // Not awaited: the street look-up can take a while and the next photo should not wait for it.
   if (lat !== undefined && lon !== undefined) void setLocation([id], lat, lon)

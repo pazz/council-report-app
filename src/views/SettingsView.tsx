@@ -4,6 +4,7 @@ import { db } from '../data/db'
 import { parseBackup, serialiseBackup } from '../data/backup'
 import { download } from '../lib/download'
 import { readPref, writePref } from '../lib/prefs'
+import { hasHelmetCamera } from '../lib/helmet'
 
 export function SettingsView() {
   const [name, setName] = useState(readPref('name'))
@@ -14,8 +15,12 @@ export function SettingsView() {
   const backup = async () => {
     setStatus('Preparing backup…')
     const blob = await serialiseBackup({ spots: await db.spots.toArray(), sightings: await db.sightings.toArray() })
-    download(`council-report-backup-${new Date().toLocaleDateString('en-CA')}.jsonl`, blob, blob.type)
-    setStatus('')
+    try {
+      await download(`council-report-backup-${new Date().toLocaleDateString('en-CA')}.jsonl`, blob, blob.type)
+      setStatus(hasHelmetCamera ? 'Saved in Download.' : '')
+    } catch (e) {
+      setStatus('Could not save the backup: ' + (e as Error).message)
+    }
   }
 
   const restore = async (file?: File) => {

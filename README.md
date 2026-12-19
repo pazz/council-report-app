@@ -50,6 +50,27 @@ React, TypeScript and Vite; IndexedDB through Dexie; Leaflet with OpenStreetMap
 tiles; a service worker from vite-plugin-pwa. CI runs the checks on every push and
 publishes each green push to `main` to GitHub Pages.
 
+## Android app and helmet camera
+
+The same app wrapped with Capacitor (`android/`), plus a small native plugin that
+joins a Techalogic DC-1 helmet camera's Wi-Fi
+(`android/app/src/main/java/io/github/pazz/cyclelane/Dc1CameraPlugin.java`). In the
+app the big button takes a photo with the helmet camera and places it at the
+phone's GPS position, and photos taken with the camera's remote can be fetched.
+The camera protocol is in `src/lib/dc1.ts` and [docs/dc1-protocol.md](docs/dc1-protocol.md).
+
+Needs JDK 21 and the Android SDK (platform 37, build tools 37), with
+`android/local.properties` saying `sdk.dir=…`.
+
+```sh
+export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+npm run android           # web build, cap sync, debug APK
+npm run android:install   # onto the phone connected by USB (adb)
+```
+
+The app keeps its own data, separate from the web app's: move it with Settings,
+Download backup / Restore backup.
+
 ## Licence
 
 [MIT](LICENSE)

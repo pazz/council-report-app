@@ -11,6 +11,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      injectRegister: false, // registered in main.tsx, and not in the Android app, whose files are local
       manifest: {
         name: 'Cycle lane parking',
         short_name: 'Cycle lane',

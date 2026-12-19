@@ -4,7 +4,9 @@ import { db } from '../data/db'
 import { addSighting, setLocation } from '../data/store'
 import { currentPosition } from '../lib/geo'
 import { shrink } from '../lib/image'
-import { photoInfo } from '../lib/time'
+import { photoInfo, timeFromName } from '../lib/time'
+import { camera, connectHelmet, hasHelmetCamera, useHelmet } from '../lib/helmet'
+import type { Dc1File } from '../lib/dc1'
 import { SightingSheet } from '../components/SightingSheet'
 import { Place } from '../components/Place'
 import { useObjectUrl } from '../lib/useObjectUrl'
@@ -14,6 +16,11 @@ import { Dc1, importInbox, isNative } from '../lib/native'
 const buzz = (pattern: number | number[]) => navigator.vibrate?.(pattern)
 
 const GUESSED = 'Time guessed from the file date: check it.'
+const SHUTTER = (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M9 3 7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9Zm3 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" />
+  </svg>
+)
 
 export function CaptureView() {
   const fix = useRef<Promise<GeolocationPosition | undefined>>(Promise.resolve(undefined))
@@ -21,7 +28,10 @@ export function CaptureView() {
   // Ask for location (and warm up the GPS) when the screen opens, not when the camera covers the prompt.
   useEffect(() => {
     fix.current = currentPosition().catch(() => undefined)
+    void connectHelmet() // the Android app joins the helmet camera at once; does nothing on the web
   }, [])
+  const helmet = useHelmet()
+  const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState(false)
   const [status, setStatus] = useState('')
   // Android app: bring in photos taken in the helmet live view whenever the app comes back to the front.
@@ -35,7 +45,9 @@ export function CaptureView() {
             new Date(item.takenAt),
             item.lat,
             item.lon,
-            item.source === 'helmet' ? 'Helmet camera' : undefined,
+            undefined,
+            // Recorded like the photos fetched from the camera, so that "Fetch new photos" skips it.
+            item.source === 'helmet' ? 'dc1:' + item.path.split('/').pop() : undefined,
           ),
         )
       })
@@ -58,10 +70,14 @@ export function CaptureView() {
   const take = async (file?: File) => {
     if (!file) return
     setStatus('Saving…')
+    await save(file, new Date())
+  }
+
+  const save = async (photo: Blob, takenAt: Date, source?: string) => {
     const started = performance.now()
     let id: string
     try {
-      id = await addSighting(await shrink(file), new Date())
+      id = await addSighting(await shrink(photo), takenAt, undefined, undefined, undefined, source)
     } catch (e) {
       setStatus('Could not save the photo: ' + (e as Error).message)
       return
@@ -94,6 +110,39 @@ export function CaptureView() {
       }
     }
     setStatus(`Imported ${files.length}. Photos without a location are under Sightings, “Needs a location”.`)
+  }
+
+  // Photos taken with the camera's own or remote button, not yet in the app.
+  const fetched = useLiveQuery(async () => new Set((await db.sightings.toArray()).map((s) => s.source).filter(Boolean)))
+  const [onCamera, setOnCamera] = useState<Dc1File[]>()
+  useEffect(() => {
+    if (helmet.status === 'connected' && !busy) camera.photos('A').then(setOnCamera, () => setOnCamera(undefined))
+  }, [helmet.status, busy])
+  const fresh = (helmet.status === 'connected' && onCamera?.filter((f) => !fetched?.has('dc1:' + f.name))) || []
+
+  const fetchFromCamera = async () => {
+    setBusy(true)
+    let n = 0
+    try {
+      for (const f of fresh) {
+        setStatus(`Fetching ${++n} of ${fresh.length} from the helmet camera…`)
+        setLastId(
+          await addSighting(
+            await shrink(await camera.download(f)),
+            timeFromName(f.name) ?? new Date(),
+            undefined,
+            undefined,
+            undefined,
+            'dc1:' + f.name,
+          ),
+        )
+      }
+      setStatus(`Fetched ${fresh.length}. They have no location yet: see Sightings, “Needs a location”.`)
+    } catch (e) {
+      setStatus('Helmet camera: ' + (e as Error).message)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -146,6 +195,30 @@ export function CaptureView() {
           />
         </label>
       </p>
+      {hasHelmetCamera && (
+        <p className="hint capture-links helmet">
+          <span>
+            Helmet camera:{' '}
+            {helmet.status === 'connected'
+              ? 'connected'
+              : helmet.status === 'connecting'
+                ? 'connecting…'
+                : helmet.status === 'failed'
+                  ? helmet.message
+                  : 'off'}
+          </span>
+          {(helmet.status === 'failed' || helmet.status === 'off') && (
+            <button type="button" className="text-link" onClick={() => void connectHelmet()}>
+              Connect
+            </button>
+          )}
+          {helmet.status === 'connected' && fresh.length > 0 && (
+            <button type="button" className="text-link" disabled={busy} onClick={() => void fetchFromCamera()}>
+              Fetch {fresh.length} new photo{fresh.length === 1 ? '' : 's'}
+            </button>
+          )}
+        </p>
+      )}
       {isNative && (
         <button type="button" className="shutter live" onClick={() => void Dc1.openLive()}>
           Helmet live view
@@ -153,9 +226,7 @@ export function CaptureView() {
       )}
       {/* At the bottom, within thumb reach, and as big as the screen allows: this is used on the road. */}
       <label className="shutter">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M9 3 7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9Zm3 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" />
-        </svg>
+        {SHUTTER}
         Take photo
         <input
           type="file"

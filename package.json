@@ -15,11 +15,14 @@
     "check": "tsc -b && eslint . && prettier --check . && vitest run",
     "setup:browser": "playwright install --with-deps chromium",
     "councillors": "node scripts/fetch-councillors.mjs",
-    "android": "npm run build && cap sync android && cd android && ./gradlew -q assembleDebug && adb install -r app/build/outputs/apk/debug/app-debug.apk"
+    "android": "npm run build && cap sync android && cd android && ./gradlew assembleDebug",
+    "android:install": "adb install -r android/app/build/outputs/apk/debug/app-debug.apk"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",
     "@capacitor/core": "^9.2.0",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.2",
     "dexie": "^4.0.10",
     "dexie-react-hooks": "^4.4.0",
     "leaflet": "^1.9.4",

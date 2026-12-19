@@ -42,6 +42,14 @@
         </provider>
     </application>
 
+    <!-- "Take photo" opens the camera app: since Android 11 the app sees it only when it says it
+         looks for one; without this the photo input fell back to the file picker. -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />

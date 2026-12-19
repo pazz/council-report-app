@@ -14,6 +14,7 @@ export interface Sighting extends Partial<Place> {
   spotId?: string
   reg?: string
   note?: string
+  source?: string // where it came from, e.g. dc1:20261219110552_005617A.JPG (helmet camera)
   reportedAt: string[] // ISO dates of the reports that included it
   createdAt: string
 }

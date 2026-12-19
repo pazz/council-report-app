@@ -3,21 +3,15 @@ package io.github.pazz.councilreport;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.Context;
-import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
-import android.net.ConnectivityManager;
 import android.net.Network;
-import android.net.NetworkCapabilities;
-import android.net.MacAddress;
-import android.net.NetworkRequest;
-import android.net.wifi.WifiNetworkSpecifier;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.PatternMatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -36,6 +30,7 @@ import androidx.camera.core.ImageCaptureException;
 import androidx.camera.lifecycle.ProcessCameraProvider;
 import androidx.core.content.ContextCompat;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.Player;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.rtsp.RtspMediaSource;
@@ -68,9 +63,6 @@ public class LiveActivity extends AppCompatActivity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ScheduledExecutorService beat = Executors.newSingleThreadScheduledExecutor();
     private final List<ExoPlayer> players = new ArrayList<>();
-    private ConnectivityManager cm;
-    private volatile ConnectivityManager.NetworkCallback wifi;
-    private SharedPreferences known; // the camera joined last time: its SSID and BSSID
     private boolean beating;
     private volatile Dc1 cam;
     private Network network;
@@ -101,33 +93,115 @@ public class LiveActivity extends AppCompatActivity {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
     }
 
+    // Upright, the picture (16:9) sits at the top at full width and the buttons fill the rest;
+    // turned sideways, the picture fills the screen and the buttons stand in a column beside it.
     private View layout() {
-        FrameLayout root = new FrameLayout(this);
+        boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        CharSequence said = status != null ? status.getText() : "Connecting to the helmet camera… (press its button twice)";
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.BLACK);
         root.setFitsSystemWindows(true);
-
-        big = video();
-        root.addView(big, new FrameLayout.LayoutParams(-1, -1));
 
         status = new TextView(this);
         status.setTextColor(Color.WHITE);
         status.setTextSize(18);
         status.setBackgroundColor(0x99000000);
         status.setPadding(dp(12), dp(8), dp(12), dp(8));
-        status.setText("Connecting to the helmet camera… (press its button twice)");
-        root.addView(status, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        status.setText(said);
+        // After "not found", a tap asks Android again (and shows its dialog).
+        status.setOnClickListener(v -> {
+            if (Dc1Link.notFound()) {
+                say("Looking for the helmet camera…");
+                Dc1Link.hold(this);
+            }
+        });
 
-        LinearLayout bar = new LinearLayout(this);
-        bar.setPadding(dp(8), dp(8), dp(8), dp(8));
+        Player playing = big != null ? big.getPlayer() : null;
+        if (big != null) big.setPlayer(null);
+        big = video();
+        big.setPlayer(playing);
+
         helmet = button("Helmet photo", 0xFFB3261E, v -> helmetPhoto());
-        helmet.setEnabled(false);
+        helmet.setEnabled(cam != null);
         Button phoneBtn = button("Phone photo", 0xFF2C5F4F, v -> phonePhoto());
+        lensBtn = button(lensLabel(), 0xFF333333, v -> nextLens());
+        lensBtn.setEnabled(cam != null && lens >= 0);
         Button done = button("Done", 0xFF444444, v -> finish());
-        bar.addView(helmet, new LinearLayout.LayoutParams(0, dp(110), 2));
-        bar.addView(phoneBtn, new LinearLayout.LayoutParams(0, dp(110), 2));
-        bar.addView(done, new LinearLayout.LayoutParams(0, dp(110), 1));
-        root.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+
+        if (wide) {
+            FrameLayout picture = new FrameLayout(this);
+            picture.addView(big, new FrameLayout.LayoutParams(-1, -1));
+            picture.addView(status, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+            root.addView(picture, new LinearLayout.LayoutParams(0, -1, 1));
+            LinearLayout side = new LinearLayout(this);
+            side.setOrientation(LinearLayout.VERTICAL);
+            side.setPadding(dp(4), dp(4), dp(4), dp(4));
+            side.addView(helmet, new LinearLayout.LayoutParams(-1, 0, 3));
+            side.addView(phoneBtn, new LinearLayout.LayoutParams(-1, 0, 2));
+            side.addView(lensBtn, new LinearLayout.LayoutParams(-1, 0, 1));
+            side.addView(done, new LinearLayout.LayoutParams(-1, 0, 1));
+            root.addView(side, new LinearLayout.LayoutParams(dp(220), -1));
+        } else {
+            root.addView(status, new LinearLayout.LayoutParams(-1, -2));
+            int w = getResources().getDisplayMetrics().widthPixels;
+            root.addView(big, new LinearLayout.LayoutParams(-1, w * 9 / 16));
+            LinearLayout buttons = new LinearLayout(this);
+            buttons.setOrientation(LinearLayout.VERTICAL);
+            buttons.setPadding(dp(4), dp(8), dp(4), dp(4));
+            buttons.addView(lensBtn, new LinearLayout.LayoutParams(-1, dp(64)));
+            buttons.addView(helmet, new LinearLayout.LayoutParams(-1, 0, 3));
+            LinearLayout row = new LinearLayout(this);
+            row.addView(phoneBtn, new LinearLayout.LayoutParams(0, -1, 2));
+            row.addView(done, new LinearLayout.LayoutParams(0, -1, 1));
+            buttons.addView(row, new LinearLayout.LayoutParams(-1, 0, 2));
+            root.addView(buttons, new LinearLayout.LayoutParams(-1, 0, 1));
+        }
         return root;
+    }
+
+    @Override
+    public void onConfigurationChanged(@NonNull Configuration config) {
+        super.onConfigurationChanged(config);
+        setContentView(layout()); // the activity stays (and keeps the camera link); only the views change
+    }
+
+    // Which lens the camera shows: 3028 (DUAL_CAM, read back with 3014). 0 front only, 1 rear only,
+    // 2 front big with rear as an inset, 3 rear big with front as an inset (3 is missing from the
+    // camera's own list, 3031, but its button cycles through it). -1 until read from the camera.
+    private volatile int lens = -1;
+    private Button lensBtn;
+
+    private String lensLabel() {
+        return "Lens: " + (lens == 0 ? "front" : lens == 1 ? "rear" : lens == 2 ? "front + rear" : lens == 3 ? "rear + front" : "…");
+    }
+
+    private void nextLens() {
+        Dc1 c = cam;
+        if (c == null || lens < 0) return;
+        int next = lens == 2 ? 3 : lens == 3 ? 0 : lens == 0 ? 1 : 2; // front+rear, rear+front, front, rear
+        lensBtn.setEnabled(false);
+        io.execute(() -> {
+            try {
+                // The camera applies the lens setting when it starts a new recording, so stop
+                // recording, switch, and record again (a gap of a second or two); then a new stream.
+                c.cmd(2001, "&par=0");
+                try {
+                    c.cmd(3028, "&par=" + next);
+                } finally {
+                    c.cmd(2001, "&par=1"); // recording back on, whatever happened
+                }
+                lens = next;
+                List<String> p = playing;
+                if (p != null) play(p);
+            } catch (IOException e) {
+                say("Could not switch the lens: " + e.getMessage());
+            }
+            main.post(() -> {
+                lensBtn.setText(lensLabel());
+                lensBtn.setEnabled(cam != null);
+            });
+        });
     }
 
     private PlayerView video() {
@@ -195,65 +269,29 @@ public class LiveActivity extends AppCompatActivity {
         }, ContextCompat.getMainExecutor(this));
     }
 
-    private void connect() {
-        if (isFinishing() || isDestroyed()) return;
-        cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
-        known = getSharedPreferences("dc1", MODE_PRIVATE);
-        String ssid = known.getString("ssid", null), bssid = known.getString("bssid", null);
-        // An exact SSID and BSSID that the user approved once is joined without Android's dialog;
-        // the first time, Android lists the cameras matching the prefix for the user to pick.
-        WifiNetworkSpecifier.Builder spec = new WifiNetworkSpecifier.Builder().setWpa2Passphrase("12345678");
-        if (ssid != null && bssid != null) spec.setSsid(ssid).setBssid(MacAddress.fromString(bssid));
-        else spec.setSsidPattern(new PatternMatcher("DC-", PatternMatcher.PATTERN_PREFIX));
-        NetworkRequest req = new NetworkRequest.Builder()
-            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .setNetworkSpecifier(spec.build())
-            .build();
-        wifi = new ConnectivityManager.NetworkCallback() {
-            @Override
-            public void onAvailable(@NonNull Network n) {
-                if (wifi != this) return;
-                network = n;
-                cam = new Dc1(n);
-                io.execute(LiveActivity.this::setUp);
-            }
-
-            // The camera gives 30-second DHCP leases, and Android lets the address of this
-            // secondary, local-only link expire, so the link drops every half minute or so.
-            @Override
-            public void onLost(@NonNull Network n) {
-                if (wifi != this) return;
-                down("Camera Wi-Fi lost, rejoining…");
-            }
-
-            @Override
-            public void onUnavailable() {
-                if (wifi != this) return;
-                down("Camera not found. Press its button twice; still looking…");
-            }
-        };
-        cm.requestNetwork(req, wifi, ssid != null ? 20_000 : 120_000);
-    }
-
-    // Drops the link and asks again: silently for a known camera, which also covers the camera
-    // turning its Wi-Fi off for a while.
-    private void down(String text) {
-        ConnectivityManager.NetworkCallback old = wifi;
-        wifi = null;
-        cam = null;
-        network = null;
-        try {
-            cm.unregisterNetworkCallback(old);
-        } catch (IllegalArgumentException ignored) {
-            // released already
-        }
-        say(text);
-        main.post(() -> {
+    // The camera link is the app's (Dc1Link): the web app may hold it already.
+    private final Dc1Link.Listener onLink = n -> {
+        if (n != null) {
+            if (n.equals(network)) return;
+            network = n;
+            cam = new Dc1(n);
+            io.execute(this::setUp);
+        } else {
+            cam = null;
+            network = null;
             helmet.setEnabled(false);
+            lensBtn.setEnabled(false);
             stopVideo();
-        });
-        main.postDelayed(this::connect, 1000);
+            say(Dc1Link.notFound() ? "Camera not found. Press its button twice, then tap here." : "Camera Wi-Fi lost, rejoining…");
+        }
+    };
+
+    private void connect() {
+        Dc1Link.init(this);
+        Dc1Link.addListener(onLink);
+        Dc1Link.hold(this);
+        Network n = Dc1Link.network();
+        if (n != null) onLink.onLink(n); // up already
     }
 
     // The same start-up as Viidure, minus what it only displays: clock, movie mode, live view on.
@@ -271,13 +309,13 @@ public class LiveActivity extends AppCompatActivity {
                     Thread.sleep(1000);
                 }
             }
-            if (mac.matches("[0-9a-f]{12}")) known.edit()
-                .putString("ssid", "DC-1_" + mac)
-                .putString("bssid", mac.replaceAll("(..)(?!$)", "$1:"))
-                .apply();
+            Dc1Link.remember(mac);
             Date now = new Date();
             c.cmd(3005, "&str=" + new SimpleDateFormat("yyyy-MM-dd", Locale.UK).format(now));
             c.cmd(3006, "&str=" + new SimpleDateFormat("HH:mm:ss", Locale.UK).format(now));
+            // The current settings, as <Cmd>n</Cmd><Status>value</Status> pairs: which lens is on.
+            java.util.regex.Matcher m3028 = java.util.regex.Pattern.compile("<Cmd>3028</Cmd>\\s*<Status>(\\d+)</Status>").matcher(c.cmd(3014));
+            if (m3028.find()) lens = Integer.parseInt(m3028.group(1));
             // Movie mode and live view on, as Viidure does; while recording the camera refuses
             // 2015 with -13 (already on), so a refusal of either is not an error.
             for (String[] m : new String[][] { { "3001", "&par=1" }, { "2015", "&par=1" } }) {
@@ -302,6 +340,8 @@ public class LiveActivity extends AppCompatActivity {
             main.post(() -> {
                 if (cam != c) return;
                 helmet.setEnabled(true);
+                lensBtn.setText(lensLabel());
+                lensBtn.setEnabled(lens >= 0);
             });
             play(links);
             say(links.isEmpty() ? "Connected, but the camera gave no live view." : "Live");
@@ -500,8 +540,7 @@ public class LiveActivity extends AppCompatActivity {
         stopVideo();
         if (lm != null) lm.removeUpdates(onFix);
         main.removeCallbacksAndMessages(null);
-        ConnectivityManager.NetworkCallback w = wifi;
-        wifi = null;
-        if (w != null) cm.unregisterNetworkCallback(w);
+        Dc1Link.removeListener(onLink);
+        Dc1Link.release(this);
     }
 }
