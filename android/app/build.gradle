@@ -44,8 +44,10 @@ android {
     buildTypes {
         // Debug builds use the same key, so either can be installed over the other without
         // uninstalling (which would delete the app's photos).
+        // ./gradlew -PtestKey assembleDebug signs with Android's own debug key instead, for a phone
+        // that still has a build signed that way.
         debug {
-            if (keyFile.exists()) signingConfig signingConfigs.release
+            if (keyFile.exists() && !project.hasProperty('testKey')) signingConfig signingConfigs.release
         }
         release {
             if (keyFile.exists()) signingConfig signingConfigs.release
