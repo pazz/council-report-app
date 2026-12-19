@@ -198,18 +198,16 @@ public class LiveActivity extends AppCompatActivity {
             int strip = Math.max(dp(88), (w - h * 16 / 9) / 2);
             LinearLayout left = column();
             left.addView(prev, weighted(1));
-            left.addView(play, weighted(1.4f));
+            left.addView(play, weighted(1)); // three equal thirds on each side, in line across
             left.addView(next, weighted(1));
             picture.addView(left, new FrameLayout.LayoutParams(strip, -1, Gravity.START));
             LinearLayout right = column();
-            right.addView(helmetPad, weighted(2));
+            right.addView(helmetPad, weighted(1));
             right.addView(phonePad, weighted(1));
-            // Reports (back to the rest of the app) under the Phone pad, in the strip: an exact tap only.
-            View back = pad(R.drawable.ic_menu, null, surface, this::finish);
-            back.setContentDescription("Reports: sightings, spots and settings");
-            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, dp(56));
-            bl.setMargins(0, dp(4), 0, dp(4));
-            right.addView(back, bl);
+            // Back to the reports (the rest of the app), under the Phone pad: an exact tap only.
+            View back = pad(R.drawable.ic_back, null, surface, this::finish);
+            back.setContentDescription("Back to the reports");
+            right.addView(back, weighted(1));
             picture.addView(right, new FrameLayout.LayoutParams(strip, -1, Gravity.END));
             for (View v : new View[] { prev, play, next, helmetPad, phonePad }) {
                 v.setClickable(false); // the picture fires the nearest pad, and sees the hold on Phone
