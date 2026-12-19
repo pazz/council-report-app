@@ -92,6 +92,15 @@ export function SettingsView() {
           ))}
           {live.layout === 'edges' && (
             <label>
+              Buttons when upright
+              <select value={live.upright} onChange={(e) => setLiveOption({ upright: e.target.value as LiveOptions['upright'] })}>
+                <option value="sides">At the sides, full height (as sideways)</option>
+                <option value="rows">In a row at the top and at the bottom</option>
+              </select>
+            </label>
+          )}
+          {live.layout === 'edges' && (
+            <label>
               Song name after a new song or play
               <select value={live.songSeconds} onChange={(e) => setLiveOption({ songSeconds: Number(e.target.value) })}>
                 {[0, 5, 10, 20, 30].map((n) => (

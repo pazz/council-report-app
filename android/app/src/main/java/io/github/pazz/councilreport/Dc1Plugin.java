@@ -33,6 +33,7 @@ public class Dc1Plugin extends Plugin {
         o.put("startInLive", p.getBoolean("startInLive", true));
         o.put("layout", p.getString("layout", "edges"));
         o.put("songSeconds", p.getInt("songSeconds", 10));
+        o.put("upright", p.getString("upright", "sides"));
         call.resolve(o);
     }
 
@@ -43,6 +44,8 @@ public class Dc1Plugin extends Plugin {
         if (start != null) e.putBoolean("startInLive", start);
         String layout = call.getString("layout");
         if (layout != null && java.util.Arrays.asList("edges", "beside", "pages").contains(layout)) e.putString("layout", layout);
+        String upright = call.getString("upright");
+        if ("sides".equals(upright) || "rows".equals(upright)) e.putString("upright", upright);
         Integer seconds = call.getInt("songSeconds");
         if (seconds != null && seconds >= 0 && seconds <= 60) e.putInt("songSeconds", seconds);
         e.apply();

@@ -123,7 +123,9 @@ public class LiveActivity extends AppCompatActivity {
     // - edges (default): the picture fills the screen; see-through pads stand in the strips beside it,
     //   music on the left, photos on the right; a tap anywhere fires the nearest pad. Gestures (Edges):
     //   sideways in the top half switches the lens, sideways in the bottom half seeks in the song, up
-    //   and down changes the music volume; the reports button sits at the bottom right;
+    //   and down changes the music volume; Back (to the reports) is a pad under Phone. Upright the
+    //   picture is centre-cropped and the pads stand at the sides as sideways, or in rows at the top
+    //   and bottom (pref "upright": sides or rows). A tap in the middle hides or shows the pads;
     // - beside: the picture, and a column of pads beside it (below it when upright);
     // - pages: the same, with music on a second page of pads (swipe the pads sideways).
     // The other two: round buttons on the picture for the reports (back to the rest of the app) and the
@@ -137,7 +139,7 @@ public class LiveActivity extends AppCompatActivity {
     private final List<View> pads = new ArrayList<>(); // what a tap anywhere can fire (edges layout)
     // Edges layout: the song panel (name, and a bar and times while seeking), shown for a while after
     // the song changes or starts; and hide mode, where a tap in the middle hides or shows the pads.
-    private boolean edgesMode, hidden;
+    private boolean edgesMode, hidden, rowsMode;
     private int songSeconds;
     private LinearLayout songPanel;
     private android.widget.ProgressBar seekBar;
@@ -151,6 +153,10 @@ public class LiveActivity extends AppCompatActivity {
         mode = getSharedPreferences("live", MODE_PRIVATE).getString("layout", "edges");
         boolean edges = mode.equals("edges"); // upright too: the same, turned a quarter
         boolean upEdges = edges && !wide;
+        // Upright, the pads stand at the sides at full height as sideways ("sides", default), or in a
+        // row at the top and one at the bottom ("rows"); Settings.
+        boolean upRows = upEdges && getSharedPreferences("live", MODE_PRIVATE).getString("upright", "sides").equals("rows");
+        rowsMode = upRows;
         edgesMode = edges;
         android.content.SharedPreferences prefs = getSharedPreferences("live", MODE_PRIVATE);
         songSeconds = prefs.getInt("songSeconds", 10);
@@ -163,7 +169,7 @@ public class LiveActivity extends AppCompatActivity {
         CharSequence said = status != null ? status.getText() : "Connecting to the helmet camera… (press its button twice)";
 
         // The picture, and what floats on it. In the edges layout this is the whole screen.
-        FrameLayout picture = edges ? new Edges(this) : new Swipe(this, dir -> nextLens(), null);
+        FrameLayout picture = edges ? new Edges(this) : new Swipe(this, dir -> nextLens());
         picture.setBackgroundColor(0xFF0F0F10);
         Player playing = big != null ? big.getPlayer() : null;
         if (big != null) big.setPlayer(null);
@@ -199,8 +205,8 @@ public class LiveActivity extends AppCompatActivity {
         View root;
         int strip = Math.max(dp(88), (w - h * 16 / 9) / 2); // sideways: the strips beside the picture
         int band = dp(112), top = topInset(); // upright: the rows above and below it
-        if (upEdges) {
-            // Sideways turned a quarter: music in a row at the top, the photo pads and Back in a row
+        if (upRows) {
+            // Upright in rows: music in a row at the top, the photo pads and Back in a row
             // at the bottom (Helmet at the right, under the thumb), in equal thirds.
             LinearLayout upper = new LinearLayout(this);
             upper.setPadding(dp(4), top + dp(8), dp(4), dp(8));
@@ -215,7 +221,7 @@ public class LiveActivity extends AppCompatActivity {
             shown.add(back);
         }
         if (edges) {
-            if (!upEdges) {
+            if (!upRows) {
             LinearLayout left = column();
             left.addView(prev, weighted(1));
             left.addView(play, weighted(1)); // three equal thirds on each side, in line across
@@ -253,7 +259,7 @@ public class LiveActivity extends AppCompatActivity {
             seekBar.setMax(1000);
             seekBar.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
             seekBar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF85858B));
-            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(upEdges ? w - dp(56) : w - 2 * strip - dp(96), dp(12));
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(upRows ? w - dp(56) : w - 2 * strip - dp(96), dp(12));
             bp.topMargin = dp(8);
             songPanel.addView(seekBar, bp);
             seekTime = new TextView(this);
@@ -265,8 +271,8 @@ public class LiveActivity extends AppCompatActivity {
             seekTime.setVisibility(View.GONE);
             songPanel.setVisibility(View.GONE);
             FrameLayout.LayoutParams sl = framed(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, dp(12));
-            sl.leftMargin = sl.rightMargin = upEdges ? dp(12) : strip + dp(12);
-            if (upEdges) sl.bottomMargin = band + dp(12);
+            sl.leftMargin = sl.rightMargin = upRows ? dp(12) : strip + dp(12);
+            if (upRows) sl.bottomMargin = band + dp(12);
             picture.addView(songPanel, sl);
             root = picture;
         } else {
@@ -296,7 +302,7 @@ public class LiveActivity extends AppCompatActivity {
                 Swipe pages = new Swipe(this, dir -> {
                     page = page == 0 ? 1 : 0;
                     setContentView(layout());
-                }, null);
+                });
                 pages.addView(col, new FrameLayout.LayoutParams(-1, -1));
                 panel = pages;
             }
@@ -321,7 +327,7 @@ public class LiveActivity extends AppCompatActivity {
         thumb.setClipToOutline(true);
         thumb.setBackground(rounded(0xFF19191B, dp(8), HAIRLINE));
         FrameLayout.LayoutParams tl = framed(dp(128), dp(72), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, dp(56));
-        if (upEdges) tl.bottomMargin = band + dp(100); // above the song panel
+        if (upRows) tl.bottomMargin = band + dp(100); // above the song panel
         picture.addView(thumb, tl);
 
         status = new TextView(this);
@@ -337,8 +343,8 @@ public class LiveActivity extends AppCompatActivity {
             }
         });
         FrameLayout.LayoutParams sp = framed(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, dp(16));
-        sp.leftMargin = sp.rightMargin = upEdges ? dp(12) : strip + dp(12);
-        if (upEdges) sp.topMargin = top + band + dp(12);
+        sp.leftMargin = sp.rightMargin = upRows ? dp(12) : strip + dp(12);
+        if (upRows) sp.topMargin = top + band + dp(12);
         if (!edges) {
             sp.topMargin = dp(12);
             sp.leftMargin = sp.rightMargin = dp(80); // between the round buttons
@@ -346,7 +352,6 @@ public class LiveActivity extends AppCompatActivity {
         picture.addView(status, sp);
         show(said.toString());
 
-        View reports = round(R.drawable.ic_menu, "Reports: sightings, spots and settings", v -> finish());
         lensBtn = round(R.drawable.ic_switch_camera, "Switch lens", v -> nextLens());
         lensBtn.setEnabled(cam != null && lens >= 0);
         if (edges) {
@@ -355,6 +360,7 @@ public class LiveActivity extends AppCompatActivity {
             lensBtn.setVisibility(View.GONE);
             picture.addView(lensBtn, framed(0, 0, Gravity.TOP, 0));
         } else {
+            View reports = round(R.drawable.ic_menu, "Reports: sightings, spots and settings", v -> finish());
             picture.addView(reports, framed(dp(56), dp(56), Gravity.TOP | Gravity.START, dp(12)));
             picture.addView(lensBtn, framed(dp(56), dp(56), Gravity.TOP | Gravity.END, dp(12)));
         }
@@ -479,7 +485,7 @@ public class LiveActivity extends AppCompatActivity {
         root.getLocationOnScreen(origin);
         phonePad.getLocationOnScreen(at);
         FrameLayout.LayoutParams lp;
-        if (root.getHeight() > root.getWidth()) { // upright: a row above the Phone pad, smallest at the left
+        if (rowsMode) { // pads in rows: the choices in a row above the Phone pad, smallest at the left
             chooser.setOrientation(LinearLayout.HORIZONTAL);
             List<View> chips = new ArrayList<>();
             for (int i = chooser.getChildCount() - 1; i >= 0; i--) chips.add(chooser.getChildAt(i));
@@ -787,27 +793,20 @@ public class LiveActivity extends AppCompatActivity {
     private String lasting; // the warning on show before a brief note, put back after it
     private final Runnable afterBrief = () -> show(lasting != null ? lasting : "Live");
 
-    // Passes taps to its children, but takes a sideways swipe for itself; a tap that no child takes
-    // goes to onTap, when given.
+    // Passes taps to its children, but takes a sideways swipe for itself.
     private static final class Swipe extends FrameLayout {
         interface OnSwipe {
             void swiped(int direction);
         }
 
-        interface OnTap {
-            void tapped(float x, float y);
-        }
-
         private final OnSwipe onSwipe;
-        private final OnTap onTap;
         private final int slop;
         private float x0, y0;
         private boolean taken;
 
-        Swipe(Context ctx, OnSwipe onSwipe, OnTap onTap) {
+        Swipe(Context ctx, OnSwipe onSwipe) {
             super(ctx);
             this.onSwipe = onSwipe;
-            this.onTap = onTap;
             slop = android.view.ViewConfiguration.get(ctx).getScaledTouchSlop() * 4;
         }
 
@@ -819,8 +818,6 @@ public class LiveActivity extends AppCompatActivity {
         @Override
         public boolean onTouchEvent(android.view.MotionEvent e) {
             watch(e);
-            if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && !taken && onTap != null
-                    && Math.hypot(e.getX() - x0, e.getY() - y0) < slop) onTap.tapped(e.getX(), e.getY());
             return true;
         }
 
