@@ -40,6 +40,7 @@ import androidx.media3.ui.PlayerView;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.io.InputStream;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -73,8 +74,15 @@ public class LiveActivity extends AppCompatActivity {
     private ImageCapture phone;
     private LocationManager lm;
     private Location fix;
+    // The last 10 minutes of positions, to place photos taken with the camera's remote by their time.
+    private final java.util.ArrayDeque<Location> track = new java.util.ArrayDeque<>();
+
     private final LocationListener onFix = l -> {
         fix = l;
+        synchronized (track) {
+            track.addLast(l);
+            while (!track.isEmpty() && l.getTime() - track.peekFirst().getTime() > 600_000) track.removeFirst();
+        }
         synchronized (this) {
             notifyAll(); // wakes a photo waiting for a position
         }
@@ -352,6 +360,7 @@ public class LiveActivity extends AppCompatActivity {
                         // a missed heartbeat is harmless; onLost reports a real drop
                     }
                 }, 4, 4, TimeUnit.SECONDS);
+                beat.scheduleWithFixedDelay(this::checkCard, 1, 5, TimeUnit.SECONDS);
             }
             main.post(() -> {
                 if (cam != c) return;
@@ -415,7 +424,16 @@ public class LiveActivity extends AppCompatActivity {
                 // asked for over the RTSP connection (TCP).
                 .createMediaSource(MediaItem.fromUri(link)));
             p.setVolume(0);
+            long asked = System.currentTimeMillis();
             p.addListener(new androidx.media3.common.Player.Listener() {
+                @Override
+                public void onRenderedFirstFrame() {
+                    unfreeze();
+                    android.util.Log.i("Dc1Live", "picture after " + (System.currentTimeMillis() - asked) + " ms"
+                            + (stoppedAt > 0 ? ", " + (System.currentTimeMillis() - stoppedAt) + " ms since it froze" : ""));
+                    stoppedAt = 0;
+                }
+
                 @Override
                 public void onPlayerError(@NonNull androidx.media3.common.PlaybackException e) {
                     android.util.Log.w("Dc1Live", "playback error, restarting: " + e.getMessage() + " / " + e.getCause());
@@ -435,8 +453,8 @@ public class LiveActivity extends AppCompatActivity {
     }
 
     // The stream sometimes stops without an error (seen after a helmet photo): restart it when the
-    // picture has not moved for 4 seconds.
-    private long lastPosition = -1, stalledSince;
+    // picture has not moved for 2.5 seconds. Meanwhile the last picture stays on screen (freeze).
+    private long lastPosition = -1, stalledSince, stoppedAt;
     private List<String> playing;
     private final Runnable watchdog = new Runnable() {
         @Override
@@ -448,12 +466,48 @@ public class LiveActivity extends AppCompatActivity {
             if (pos != lastPosition) {
                 lastPosition = pos;
                 stalledSince = now;
-            } else if (now - stalledSince > 4000) {
+            } else if (now - stalledSince > 2500) {
                 android.util.Log.w("Dc1Live", "stream stalled, restarting");
+                freeze();
+                stoppedAt = stalledSince;
+                checkCard(); // the stream stalls when a photo is taken, also with the remote
                 play(playing);
             }
         }
     };
+
+    // The last picture, shown over the video while a new stream starts (instead of black).
+    private android.widget.ImageView still;
+
+    private void freeze() {
+        View v = big.getVideoSurfaceView();
+        if (!(v instanceof android.view.SurfaceView) || v.getWidth() == 0 || v.getHeight() == 0) return;
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(v.getWidth(), v.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+        android.view.PixelCopy.request((android.view.SurfaceView) v, b, result -> {
+            if (result != android.view.PixelCopy.SUCCESS) return;
+            if (still == null) {
+                still = new android.widget.ImageView(this);
+                still.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
+            }
+            if (still.getParent() != big.getOverlayFrameLayout()) {
+                if (still.getParent() != null) ((android.view.ViewGroup) still.getParent()).removeView(still);
+                // Over the video surface exactly: same size and place.
+                android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(v.getWidth(), v.getHeight());
+                lp.gravity = android.view.Gravity.CENTER;
+                big.getOverlayFrameLayout().addView(still, lp);
+            } else {
+                still.getLayoutParams().width = v.getWidth();
+                still.getLayoutParams().height = v.getHeight();
+                still.requestLayout();
+            }
+            still.setImageBitmap(b);
+            still.setVisibility(View.VISIBLE);
+        }, main);
+    }
+
+    private void unfreeze() {
+        if (still != null) still.setVisibility(View.GONE);
+    }
 
     private void stopVideo() {
         big.setPlayer(null);
@@ -514,6 +568,73 @@ public class LiveActivity extends AppCompatActivity {
         }
     }
 
+    // Photos on the card that are already in the app or were there before the live view opened.
+    // The camera announces nothing when a photo is taken (port 3333 sends only status), so the app looks
+    // at the photo folder: every 5 s, at once when the live stream stalls (it does on every photo, from
+    // the remote too), and after its own shutter. Each photo is a pair: ...A.JPG and ...B.JPG, one per
+    // lens; the app takes the A one, as "Fetch new photos" does.
+    private final Set<String> onCard = new HashSet<>();
+    private boolean cardRead;
+    private volatile Date shutterAt; // the app's own shutter waiting for its photo: its time and position
+    private volatile Location shutterWhere;
+    private boolean checkQueued;
+
+    private void checkCard() {
+        synchronized (onCard) {
+            if (checkQueued) return;
+            checkQueued = true;
+        }
+        io.execute(() -> {
+            synchronized (onCard) {
+                checkQueued = false;
+            }
+            Dc1 c = cam;
+            if (c == null) return;
+            try {
+                List<String> now = c.photoFolder();
+                if (!cardRead) {
+                    onCard.addAll(now);
+                    cardRead = true;
+                    return;
+                }
+                for (String n : now) {
+                    if (onCard.contains(n) || !n.endsWith("A.JPG")) continue;
+                    Date at = shutterAt != null ? shutterAt : timeOf(n);
+                    Location where = shutterAt != null ? positionFor(shutterWhere) : positionAt(at);
+                    boolean mine = shutterAt != null;
+                    shutterAt = null;
+                    File f = new File(inbox(), n);
+                    c.download(n, f);
+                    note(f, at, where, "helmet");
+                    onCard.add(n);
+                    say((mine ? "Helmet photo saved" : "Remote photo saved") + (where == null ? " (no position)" : ""));
+                }
+            } catch (IOException e) {
+                android.util.Log.w("Dc1Live", "photo folder: " + e.getMessage());
+            }
+        });
+    }
+
+    // The camera names photos by its clock, which the app set to the phone's: 20261219151153_005733A.JPG.
+    private static Date timeOf(String name) {
+        try {
+            return new SimpleDateFormat("yyyyMMddHHmmss", Locale.UK).parse(name.substring(0, 14));
+        } catch (java.text.ParseException | IndexOutOfBoundsException e) {
+            return new Date();
+        }
+    }
+
+    // The phone's position nearest the given time, if within a minute of it.
+    private Location positionAt(Date at) {
+        Location best = null;
+        synchronized (track) {
+            for (Location l : track)
+                if (best == null || Math.abs(l.getTime() - at.getTime()) < Math.abs(best.getTime() - at.getTime())) best = l;
+        }
+        if (best != null && Math.abs(best.getTime() - at.getTime()) < 60_000) return best;
+        return System.currentTimeMillis() - at.getTime() < 60_000 ? positionFor(null) : null;
+    }
+
     private void helmetPhoto() {
         Dc1 c = cam;
         if (c == null) return;
@@ -522,25 +643,29 @@ public class LiveActivity extends AppCompatActivity {
         say("Helmet photo…");
         io.execute(() -> {
             try {
-                Set<String> before = new HashSet<>(c.photos());
+                if (!cardRead) {
+                    onCard.addAll(c.photoFolder());
+                    cardRead = true;
+                }
+                shutterAt = at;
+                shutterWhere = where;
                 c.cmd(2017);
-                List<String> fresh = new ArrayList<>();
-                for (int i = 0; i < 10 && fresh.isEmpty(); i++) {
-                    Thread.sleep(500);
-                    for (String n : c.photos()) if (!before.contains(n) && n.endsWith("A.JPG")) fresh.add(n);
-                }
-                if (fresh.isEmpty()) throw new IOException("no new photo on the card");
-                Location pos = null;
-                for (String n : fresh) {
-                    File f = new File(inbox(), n);
-                    c.download(n, f);
-                    pos = positionFor(where);
-                    note(f, at, pos, "helmet");
-                }
-                say("Helmet photo saved" + (pos == null ? " (no position)" : ""));
-            } catch (IOException | InterruptedException e) {
+                say("Helmet photo taken, fetching…"); // on the card now; the copy for the app follows
+            } catch (IOException e) {
+                shutterAt = null;
                 say("Helmet photo failed: " + e.getMessage());
+                return;
             }
+            for (int i = 1; i <= 8; i++)
+                beat.schedule(() -> {
+                    if (shutterAt != null) checkCard();
+                }, 600L * i, TimeUnit.MILLISECONDS);
+            beat.schedule(() -> {
+                if (shutterAt == at) {
+                    shutterAt = null;
+                    say("Helmet photo is on the card, but did not come through");
+                }
+            }, 8000, TimeUnit.MILLISECONDS);
         });
     }
 

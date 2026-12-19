@@ -75,6 +75,11 @@ final class Dc1 {
         return link;
     }
 
+    /** Photo names on the card, from the folder page: 1 s, against 2.5 s for 3015, which lists the videos too. */
+    List<String> photoFolder() throws IOException {
+        return all(new String(read(HOST + "/MotorDV/Photo/"), java.nio.charset.StandardCharsets.UTF_8), "<b>([^<]+\\.JPG)</b>");
+    }
+
     void download(String name, File to) throws IOException {
         try (OutputStream out = new FileOutputStream(to)) {
             out.write(read(HOST + "/MotorDV/Photo/" + name));
