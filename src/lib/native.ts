@@ -8,8 +8,14 @@ interface InboxItem {
   lat?: number
   lon?: number
 }
+export interface LiveOptions {
+  startInLive: boolean // open the live view when the app starts
+  musicPages: boolean // music controls on a second page of buttons, instead of below the photo buttons
+}
 interface Dc1Plugin {
   openLive(): Promise<void>
+  getLiveOptions(): Promise<LiveOptions>
+  setLiveOptions(o: Partial<LiveOptions>): Promise<void>
   inbox(): Promise<{ items: InboxItem[] }>
   remove(o: { paths: string[] }): Promise<void>
 }

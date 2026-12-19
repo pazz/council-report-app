@@ -112,8 +112,21 @@ public class LiveActivity extends AppCompatActivity {
 
     // Upright, the picture (16:9) sits at the top at full width and the buttons fill the rest;
     // turned sideways, the picture fills the screen and the buttons stand in a column beside it.
+    // The live view is the app's main screen, used on the handlebars, sideways, at a glance:
+    // - the picture as large as possible, with two round buttons on it: reports (top left, back to the
+    //   rest of the app) and lens (top right; a sideways swipe on the picture does the same);
+    // - the status line only when something needs attention (or briefly after a photo);
+    // - big buttons, at least 64 dp: helmet photo (biggest, red), phone photo, music.
+    // Music sits below the photo buttons, or on a second page of the buttons (swipe them sideways),
+    // as chosen in Settings ("musicPages"; Dc1Plugin.setLiveOptions).
+    private boolean musicPages;
+    private int page; // 0 photo buttons, 1 music (pages layout only)
+    private View flash;
+    private android.widget.ImageView thumb;
+
     private View layout() {
         boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        musicPages = getSharedPreferences("live", MODE_PRIVATE).getBoolean("musicPages", false);
         CharSequence said = status != null ? status.getText() : "Connecting to the helmet camera… (press its button twice)";
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
@@ -122,12 +135,29 @@ public class LiveActivity extends AppCompatActivity {
         // stays clear of it.
         root.setFitsSystemWindows(!wide);
 
+        // The picture, and what floats on it.
+        Swipe picture = new Swipe(this, dir -> nextLens());
+        Player playing = big != null ? big.getPlayer() : null;
+        if (big != null) big.setPlayer(null);
+        big = video();
+        big.setPlayer(playing);
+        picture.addView(big, new FrameLayout.LayoutParams(-1, -1));
+        flash = new View(this);
+        flash.setBackgroundColor(Color.WHITE);
+        flash.setAlpha(0);
+        picture.addView(flash, new FrameLayout.LayoutParams(-1, -1));
+        thumb = new android.widget.ImageView(this);
+        thumb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        thumb.setVisibility(View.GONE);
+        thumb.setBackgroundColor(Color.WHITE);
+        thumb.setPadding(dp(2), dp(2), dp(2), dp(2));
+        picture.addView(thumb, framed(dp(128), dp(72), Gravity.BOTTOM | Gravity.START, dp(12)));
+
         status = new TextView(this);
         status.setTextColor(Color.WHITE);
         status.setTextSize(18);
-        status.setBackgroundColor(0x99000000);
-        status.setPadding(dp(12), dp(8), dp(12), dp(8));
-        status.setText(said);
+        status.setPadding(dp(16), dp(8), dp(16), dp(8));
+        status.setGravity(Gravity.CENTER);
         // After "not found", a tap asks Android again (and shows its dialog).
         status.setOnClickListener(v -> {
             if (Dc1Link.notFound()) {
@@ -135,54 +165,158 @@ public class LiveActivity extends AppCompatActivity {
                 Dc1Link.hold(this);
             }
         });
+        FrameLayout.LayoutParams sp = framed(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, dp(12));
+        sp.leftMargin = sp.rightMargin = dp(88); // between the round buttons
+        picture.addView(status, sp);
+        show(said.toString());
 
-        Player playing = big != null ? big.getPlayer() : null;
-        if (big != null) big.setPlayer(null);
-        big = video();
-        big.setPlayer(playing);
-
-        helmet = button("Helmet photo", 0xFFB3261E, v -> helmetPhoto());
-        helmet.setEnabled(cam != null);
-        Button phoneBtn = button("Phone photo", 0xFF2C5F4F, v -> phonePhoto());
-        lensBtn = button(lensLabel(), 0xFF333333, v -> nextLens());
+        Button reports = round("☰", "Reports: sightings, spots and settings", v -> finish());
+        picture.addView(reports, framed(dp(64), dp(64), Gravity.TOP | Gravity.START, dp(12)));
+        lensBtn = round("🔄", "Switch lens", v -> nextLens());
         lensBtn.setEnabled(cam != null && lens >= 0);
-        Button done = button("Done", 0xFF444444, v -> finish());
-        LinearLayout music = musicRow();
-        TextView trackView = trackLine();
+        lensBtn.setText(lensText());
+        picture.addView(lensBtn, framed(dp(64), dp(64), Gravity.TOP | Gravity.END, dp(12)));
 
-        if (wide) {
-            FrameLayout picture = new FrameLayout(this);
-            picture.addView(big, new FrameLayout.LayoutParams(-1, -1));
-            picture.addView(status, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
-            root.addView(picture, new LinearLayout.LayoutParams(0, -1, 1));
-            LinearLayout side = new LinearLayout(this);
-            side.setOrientation(LinearLayout.VERTICAL);
-            side.setPadding(dp(4), dp(4), dp(4), dp(4));
-            side.addView(helmet, new LinearLayout.LayoutParams(-1, 0, 3));
-            side.addView(phoneBtn, new LinearLayout.LayoutParams(-1, 0, 2));
-            side.addView(trackView, new LinearLayout.LayoutParams(-1, -2));
-            side.addView(music, new LinearLayout.LayoutParams(-1, 0, 1.4f));
-            side.addView(lensBtn, new LinearLayout.LayoutParams(-1, 0, 1));
-            side.addView(done, new LinearLayout.LayoutParams(-1, 0, 1));
-            root.addView(side, new LinearLayout.LayoutParams(dp(220), -1));
+        // The buttons.
+        helmet = button("📷  Helmet", 0xFFB3261E, v -> helmetPhoto());
+        helmet.setTextSize(26);
+        helmet.setEnabled(cam != null);
+        Button phoneBtn = button("📱  Phone", 0xFF2C5F4F, v -> phonePhoto());
+        LinearLayout music = musicRow();
+        TextView songView = trackLine();
+        View panel;
+        if (!musicPages) {
+            LinearLayout col = column();
+            col.addView(helmet, weighted(3));
+            col.addView(phoneBtn, weighted(2));
+            col.addView(songView, new LinearLayout.LayoutParams(-1, -2));
+            col.addView(music, weighted(2));
+            panel = col;
         } else {
-            root.addView(status, new LinearLayout.LayoutParams(-1, -2));
-            int w = getResources().getDisplayMetrics().widthPixels;
-            root.addView(big, new LinearLayout.LayoutParams(-1, w * 9 / 16));
-            LinearLayout buttons = new LinearLayout(this);
-            buttons.setOrientation(LinearLayout.VERTICAL);
-            buttons.setPadding(dp(4), dp(8), dp(4), dp(4));
-            buttons.addView(lensBtn, new LinearLayout.LayoutParams(-1, dp(64)));
-            buttons.addView(helmet, new LinearLayout.LayoutParams(-1, 0, 3));
-            buttons.addView(trackView, new LinearLayout.LayoutParams(-1, -2));
-            buttons.addView(music, new LinearLayout.LayoutParams(-1, dp(72)));
-            LinearLayout row = new LinearLayout(this);
-            row.addView(phoneBtn, new LinearLayout.LayoutParams(0, -1, 2));
-            row.addView(done, new LinearLayout.LayoutParams(0, -1, 1));
-            buttons.addView(row, new LinearLayout.LayoutParams(-1, 0, 2));
-            root.addView(buttons, new LinearLayout.LayoutParams(-1, 0, 1));
+            LinearLayout col = column();
+            if (page == 0) {
+                col.addView(helmet, weighted(3));
+                col.addView(phoneBtn, weighted(2));
+            } else {
+                songView.setTextSize(20);
+                songView.setMaxLines(3);
+                col.addView(songView, new LinearLayout.LayoutParams(-1, -2));
+                for (int i = 0; i < music.getChildCount(); i++) ((Button) music.getChildAt(i)).setTextSize(44);
+                col.addView(music, weighted(3));
+                helmet.setText("📷  Helmet");
+                helmet.setTextSize(20);
+                col.addView(helmet, weighted(1.3f));
+            }
+            TextView dots = new TextView(this);
+            dots.setText(page == 0 ? "●  ○   swipe for music" : "○  ●   swipe for photos");
+            dots.setTextColor(0x99FFFFFF);
+            dots.setTextSize(13);
+            dots.setGravity(Gravity.CENTER);
+            col.addView(dots, new LinearLayout.LayoutParams(-1, dp(24)));
+            Swipe pages = new Swipe(this, dir -> {
+                page = page == 0 ? 1 : 0;
+                setContentView(layout());
+            });
+            pages.addView(col, new FrameLayout.LayoutParams(-1, -1));
+            panel = pages;
+        }
+
+        int w = getResources().getDisplayMetrics().widthPixels;
+        if (wide) {
+            root.addView(picture, new LinearLayout.LayoutParams(0, -1, 1));
+            // The music page takes more room; the picture shrinks a little.
+            root.addView(panel, new LinearLayout.LayoutParams(musicPages && page == 1 ? w * 45 / 100 : dp(260), -1));
+        } else {
+            root.addView(picture, new LinearLayout.LayoutParams(-1, (musicPages && page == 1 ? w * 2 / 3 : w) * 9 / 16));
+            root.addView(panel, new LinearLayout.LayoutParams(-1, 0, 1));
         }
         return root;
+    }
+
+    private LinearLayout column() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(4), dp(4), dp(4), dp(4));
+        return col;
+    }
+
+    private LinearLayout.LayoutParams weighted(float weight) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, weight);
+        lp.setMargins(0, dp(4), 0, dp(4));
+        lp.height = 0;
+        return lp;
+    }
+
+    private static FrameLayout.LayoutParams framed(int w, int h, int gravity, int margin) {
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h, gravity);
+        lp.setMargins(margin, margin, margin, margin);
+        return lp;
+    }
+
+    // A round, see-through button on the picture.
+    private Button round(String text, String spoken, View.OnClickListener click) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setContentDescription(spoken);
+        b.setTextSize(24);
+        b.setAllCaps(false);
+        b.setTextColor(Color.WHITE);
+        b.setPadding(0, 0, 0, 0);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        bg.setColor(0x99000000);
+        bg.setStroke(dp(1), 0x66FFFFFF);
+        b.setBackground(bg);
+        b.setOnClickListener(click);
+        return b;
+    }
+
+    // Passes taps to its children, but takes a sideways swipe for itself.
+    private static final class Swipe extends FrameLayout {
+        interface OnSwipe {
+            void swiped(int direction);
+        }
+
+        private final OnSwipe onSwipe;
+        private final int slop;
+        private float x0, y0;
+        private boolean taken;
+
+        Swipe(Context ctx, OnSwipe onSwipe) {
+            super(ctx);
+            this.onSwipe = onSwipe;
+            slop = android.view.ViewConfiguration.get(ctx).getScaledTouchSlop() * 4;
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
+            return watch(e);
+        }
+
+        @Override
+        public boolean onTouchEvent(android.view.MotionEvent e) {
+            watch(e);
+            return true;
+        }
+
+        private boolean watch(android.view.MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    x0 = e.getX();
+                    y0 = e.getY();
+                    taken = false;
+                    return false;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    float dx = e.getX() - x0, dy = e.getY() - y0;
+                    if (!taken && Math.abs(dx) > slop && Math.abs(dx) > 2 * Math.abs(dy)) {
+                        taken = true;
+                        onSwipe.swiped(dx > 0 ? 1 : -1);
+                    }
+                    return taken;
+                default:
+                    return taken;
+            }
+        }
     }
 
     // Previous, play/pause, next for whatever is playing (Spotify or any other player), with its
@@ -367,11 +501,25 @@ public class LiveActivity extends AppCompatActivity {
         return "Lens: " + (lens == 0 ? "front" : lens == 1 ? "rear" : lens == 2 ? "front + rear" : lens == 3 ? "rear + front" : "…");
     }
 
+    // On the round lens button: the symbol, and the lens in small letters.
+    private CharSequence lensText() {
+        String which = lens == 0 ? "front" : lens == 1 ? "rear" : lens == 2 ? "F+R" : lens == 3 ? "R+F" : "";
+        String icon = "🔄";
+        android.text.SpannableString t = new android.text.SpannableString(icon + (which.isEmpty() ? "" : "\n" + which));
+        t.setSpan(new android.text.style.RelativeSizeSpan(0.5f), icon.length(), t.length(), 0);
+        return t;
+    }
+
     private void nextLens() {
         Dc1 c = cam;
         if (c == null || lens < 0) return;
         int next = lens == 2 ? 3 : lens == 3 ? 0 : lens == 0 ? 1 : 2; // front+rear, rear+front, front, rear
+        if (!lensBtn.isEnabled()) return; // a switch is under way
         lensBtn.setEnabled(false);
+        int was = lens;
+        lens = next;
+        say(lensLabel() + "…");
+        lens = was;
         io.execute(() -> {
             try {
                 // The camera applies the lens setting when it starts a new recording, so stop
@@ -389,8 +537,9 @@ public class LiveActivity extends AppCompatActivity {
                 say("Could not switch the lens: " + e.getMessage());
             }
             main.post(() -> {
-                lensBtn.setText(lensLabel());
+                lensBtn.setText(lensText());
                 lensBtn.setEnabled(cam != null);
+                say(lensLabel());
             });
         });
     }
@@ -416,8 +565,60 @@ public class LiveActivity extends AppCompatActivity {
         return b;
     }
 
+    // The status line: hidden while all is well ("Live"); photo and lens news for 3 s; anything else
+    // (connecting, camera lost) stays, in amber, until it changes.
+    private final Runnable hideStatus = () -> status.setVisibility(View.GONE);
+
     private void say(String text) {
-        main.post(() -> status.setText(text));
+        main.post(() -> show(text));
+    }
+
+    private void show(String text) {
+        status.setText(text);
+        main.removeCallbacks(hideStatus);
+        if (text.equals("Live")) {
+            status.setVisibility(View.GONE);
+            return;
+        }
+        status.setVisibility(View.VISIBLE);
+        boolean news = text.contains("photo") || text.startsWith("Lens") || text.startsWith("Remote");
+        status.setBackground(pill(news ? 0xCC000000 : 0xE6B45309));
+        if (news && !text.contains("failed") && !text.contains("not")) main.postDelayed(hideStatus, 3000);
+    }
+
+    private android.graphics.drawable.GradientDrawable pill(int colour) {
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+        d.setColor(colour);
+        d.setCornerRadius(dp(20));
+        return d;
+    }
+
+    // A photo is taken: the picture flashes white.
+    private void flashNow() {
+        main.post(() -> {
+            if (flash == null) return;
+            flash.setAlpha(0.8f);
+            flash.animate().alpha(0).setDuration(350).start();
+        });
+    }
+
+    // A photo is saved: a small copy in the corner of the picture for 4 s.
+    private final Runnable hideThumb = () -> {
+        if (thumb != null) thumb.setVisibility(View.GONE);
+    };
+
+    private void showThumb(File photo) {
+        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+        o.inSampleSize = 8;
+        android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeFile(photo.getPath(), o);
+        if (b == null) return;
+        main.post(() -> {
+            if (thumb == null) return;
+            thumb.setImageBitmap(b);
+            thumb.setVisibility(View.VISIBLE);
+            main.removeCallbacks(hideThumb);
+            main.postDelayed(hideThumb, 4000);
+        });
     }
 
     private void start() {
@@ -542,7 +743,7 @@ public class LiveActivity extends AppCompatActivity {
             main.post(() -> {
                 if (cam != c) return;
                 helmet.setEnabled(true);
-                lensBtn.setText(lensLabel());
+                lensBtn.setText(lensText());
                 lensBtn.setEnabled(lens >= 0);
             });
             play(links);
@@ -786,6 +987,7 @@ public class LiveActivity extends AppCompatActivity {
                     onCard.add(n);
                     say((mine ? "Helmet photo saved" : "Remote photo saved") + (where == null ? " (no position)" : ""));
                     savedBuzz(where != null);
+                    showThumb(f);
                 }
             } catch (IOException e) {
                 android.util.Log.w("Dc1Live", "photo folder: " + e.getMessage());
@@ -830,6 +1032,7 @@ public class LiveActivity extends AppCompatActivity {
                 c.cmd(2017);
                 say("Helmet photo taken, fetching…"); // on the card now; the copy for the app follows
                 buzz(40); // the camera itself doesn't buzz for a photo taken over Wi-Fi
+                flashNow();
             } catch (IOException e) {
                 shutterAt = null;
                 say("Helmet photo failed: " + e.getMessage());
@@ -857,6 +1060,7 @@ public class LiveActivity extends AppCompatActivity {
         Location where = freshFix();
         File f = new File(inbox(), "phone-" + at.getTime() + ".jpg");
         say("Phone photo…");
+        flashNow();
         phone.takePicture(new ImageCapture.OutputFileOptions.Builder(f).build(), io, new ImageCapture.OnImageSavedCallback() {
             @Override
             public void onImageSaved(@NonNull ImageCapture.OutputFileResults r) {
@@ -865,6 +1069,7 @@ public class LiveActivity extends AppCompatActivity {
                     note(f, at, pos, "phone");
                     say("Phone photo saved" + (pos == null ? " (no position)" : ""));
                     savedBuzz(pos != null);
+                    showThumb(f);
                 } catch (IOException e) {
                     say("Phone photo failed: " + e.getMessage());
                 }

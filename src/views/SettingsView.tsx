@@ -1,15 +1,24 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../data/db'
 import { parseBackup, serialiseBackup } from '../data/backup'
 import { download } from '../lib/download'
 import { readPref, writePref } from '../lib/prefs'
 import { hasHelmetCamera } from '../lib/helmet'
+import { Dc1, isNative, type LiveOptions } from '../lib/native'
 
 export function SettingsView() {
   const [name, setName] = useState(readPref('name'))
   const [email, setEmail] = useState(readPref('email'))
   const [status, setStatus] = useState('')
+  const [live, setLive] = useState<LiveOptions>()
+  useEffect(() => {
+    if (isNative) void Dc1.getLiveOptions().then(setLive)
+  }, [])
+  const setLiveOption = (o: Partial<LiveOptions>) => {
+    setLive((old) => old && { ...old, ...o })
+    void Dc1.setLiveOptions(o)
+  }
   const usage = useLiveQuery(() => navigator.storage?.estimate?.() ?? Promise.resolve(undefined))
 
   const backup = async () => {
@@ -60,6 +69,25 @@ export function SettingsView() {
           onChange={(e) => (setEmail(e.target.value), writePref('email', e.target.value))}
         />
       </label>
+
+      {live && (
+        <>
+          <h2>Live view</h2>
+          <label className="check">
+            <input type="checkbox" checked={live.startInLive} onChange={(e) => setLiveOption({ startInLive: e.target.checked })} />
+            Open the live view when the app starts
+          </label>
+          <p className="hint">Music controls</p>
+          <label className="check">
+            <input type="radio" name="music" checked={!live.musicPages} onChange={() => setLiveOption({ musicPages: false })} />
+            Below the photo buttons
+          </label>
+          <label className="check">
+            <input type="radio" name="music" checked={live.musicPages} onChange={() => setLiveOption({ musicPages: true })} />
+            On a second page: swipe the buttons sideways
+          </label>
+        </>
+      )}
 
       <h2>Backup</h2>
       <p className="hint">

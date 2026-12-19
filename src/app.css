@@ -476,3 +476,17 @@ input.plate {
   background: rgb(0 0 0 / 0.6);
   color: #fff;
 }
+
+/* A checkbox or radio with its text on one line (Settings, live view). */
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+}
+label.check input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  flex: none;
+}

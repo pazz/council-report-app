@@ -25,6 +25,27 @@ public class Dc1Plugin extends Plugin {
         call.resolve();
     }
 
+    /** The live view's options (Settings): startInLive (default true) and musicPages (default false). */
+    @PluginMethod
+    public void getLiveOptions(PluginCall call) {
+        android.content.SharedPreferences p = getContext().getSharedPreferences("live", android.content.Context.MODE_PRIVATE);
+        JSObject o = new JSObject();
+        o.put("startInLive", p.getBoolean("startInLive", true));
+        o.put("musicPages", p.getBoolean("musicPages", false));
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void setLiveOptions(PluginCall call) {
+        android.content.SharedPreferences.Editor e = getContext().getSharedPreferences("live", android.content.Context.MODE_PRIVATE).edit();
+        for (String key : new String[] { "startInLive", "musicPages" }) {
+            Boolean v = call.getBoolean(key);
+            if (v != null) e.putBoolean(key, v);
+        }
+        e.apply();
+        call.resolve();
+    }
+
     @PluginMethod
     public void inbox(PluginCall call) {
         JSArray items = new JSArray();
