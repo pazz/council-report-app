@@ -175,10 +175,12 @@ public class LiveActivity extends AppCompatActivity {
         if (big != null) big.setPlayer(null);
         big = video();
         // Upright, the 16:9 picture is cropped to fill the screen (only for the view: photos and
-        // recordings are whole).
+        // recordings are whole). The view reaches 8% below the screen, so the camera's name and the
+        // time stamp at the foot of the picture stay out of sight.
         if (upEdges) big.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_ZOOM);
         big.setPlayer(playing);
-        picture.addView(big, new FrameLayout.LayoutParams(-1, -1));
+        int tall = upEdges ? Math.round(getResources().getDisplayMetrics().heightPixels * 1.08f) : -1;
+        picture.addView(big, new FrameLayout.LayoutParams(-1, tall, Gravity.TOP));
         flash = new View(this);
         flash.setBackgroundColor(Color.WHITE);
         flash.setAlpha(0);
@@ -249,9 +251,11 @@ public class LiveActivity extends AppCompatActivity {
             songPanel = new LinearLayout(this);
             songPanel.setOrientation(LinearLayout.VERTICAL);
             songPanel.setGravity(Gravity.CENTER_HORIZONTAL);
-            songPanel.setBackground(rounded(0x99141415, dp(12), 0));
-            songPanel.setPadding(dp(16), dp(8), dp(16), dp(8));
-            songView.setMaxLines(1);
+            songPanel.setBackground(rounded(0x99141415, dp(16), 0));
+            songPanel.setPadding(dp(24), dp(12), dp(24), dp(12));
+            songView.setTextSize(21); // half as large again as elsewhere: read at a glance on the road
+            songView.setMaxLines(upEdges && !upRows ? 2 : 1); // upright between the strips, the room is narrow
+            songView.setGravity(Gravity.CENTER);
             songView.setTextColor(TEXT);
             songView.setPadding(0, 0, 0, 0);
             songPanel.addView(songView, new LinearLayout.LayoutParams(-2, -2));
@@ -259,12 +263,12 @@ public class LiveActivity extends AppCompatActivity {
             seekBar.setMax(1000);
             seekBar.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
             seekBar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF85858B));
-            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(upRows ? w - dp(56) : w - 2 * strip - dp(96), dp(12));
-            bp.topMargin = dp(8);
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(upRows ? w - dp(72) : w - 2 * strip - dp(72), dp(18));
+            bp.topMargin = dp(12);
             songPanel.addView(seekBar, bp);
             seekTime = new TextView(this);
             seekTime.setTextColor(TEXT_2);
-            seekTime.setTextSize(14);
+            seekTime.setTextSize(21);
             seekTime.setFontFeatureSettings("tnum");
             songPanel.addView(seekTime, new LinearLayout.LayoutParams(-2, -2));
             seekBar.setVisibility(View.GONE);
