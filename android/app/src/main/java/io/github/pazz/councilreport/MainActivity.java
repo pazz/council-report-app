@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(Dc1Plugin.class);
         registerPlugin(Dc1CameraPlugin.class);
+        registerPlugin(ReportPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // The live view is the main screen: open it on a fresh start (not when Android restores the

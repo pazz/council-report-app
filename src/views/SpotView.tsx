@@ -6,6 +6,7 @@ import { councillorsFor } from '../lib/councillors'
 import { draft, photoName } from '../lib/report'
 import { readPref } from '../lib/prefs'
 import { copy, shareFiles } from '../lib/share'
+import { isNative, Report as ReportApp } from '../lib/native'
 import { Thumb } from '../components/Thumb'
 import { SightingSheet } from '../components/SightingSheet'
 import type { Sighting, Spot } from '../types'
@@ -171,6 +172,28 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
   const fail = (e: Error) => done('Could not share: ' + e.message)
   const report = (how: 'shared' | 'saved' | 'cancelled') =>
     how === 'saved' && done(`The ${batch.length} photos are in Downloads: attach them from there.`)
+  const photos = batch.length === 1 ? 'the photo' : `the ${batch.length} photos`
+  const markAll = () => markReported(batch.map((s) => s.id))
+
+  // In the app: the council's form filled in on its own page, and the letter handed to the email app whole.
+  const fillForm = async () => {
+    const { writeShared } = await import('../lib/nativeFiles')
+    const fields: [string, string][] = [
+      ['Your name', name],
+      ['Your email address', email],
+      ['Name of street', spot.street],
+      ['Postcode of street', spot.postcode],
+      ['Tell us how and when', text.what],
+      ['Times and days', text.when],
+    ]
+    const { submitted } = await ReportApp.councilForm({ fields, files: await writeShared(files()) })
+    if (submitted && confirm(`The council has the report. Mark these ${batch.length} sightings as reported today?`)) await markAll()
+  }
+  const emailLetter = async () => {
+    const { writeShared } = await import('../lib/nativeFiles')
+    const to = recipients.split(/[,;\s]+/).filter(Boolean)
+    await ReportApp.email({ to, subject: text.subject, text: text.letter, files: await writeShared(files()) })
+  }
 
   return (
     <div className="report">
@@ -189,57 +212,80 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
           Enter your name and email in <a href="#/settings">Settings</a> first.
         </p>
       )}
-      <ol className="steps">
-        <li>
-          <button type="button" onClick={() => shareFiles(files()).then(report, fail)}>
-            Save the {batch.length} photos
-          </button>{' '}
-          so the form can attach them.
-        </li>
-        <li>
-          <a href={COUNCIL_FORM} target="_blank" rel="noreferrer">
-            Open the council form
-          </a>{' '}
-          and paste each field:
-          <div className="row">
-            <CopyButton onDone={done} label="Name" value={name} />
-            <CopyButton onDone={done} label="Email" value={email} />
-            <CopyButton onDone={done} label="Street" value={spot.street} />
-            <CopyButton onDone={done} label="Postcode" value={spot.postcode} />
-            <CopyButton onDone={done} label="How and when" value={text.what} />
-            <CopyButton onDone={done} label="Times and days" value={text.when} />
-          </div>
-        </li>
-        <li>Attach the photos, check, and press Submit yourself.</li>
-      </ol>
+      {isNative ? (
+        <>
+          <button type="button" className="primary" onClick={() => fillForm().catch(fail)}>
+            Fill in the council form
+          </button>
+          <p className="hint">
+            Opens the council's form with everything filled in and {photos} attached. Check it and press Submit yourself: the form has a
+            "not a robot" check.
+          </p>
+        </>
+      ) : (
+        <ol className="steps">
+          <li>
+            <button type="button" onClick={() => shareFiles(files()).then(report, fail)}>
+              Save the {batch.length} photos
+            </button>{' '}
+            so the form can attach them.
+          </li>
+          <li>
+            <a href={COUNCIL_FORM} target="_blank" rel="noreferrer">
+              Open the council form
+            </a>{' '}
+            and paste each field:
+            <div className="row">
+              <CopyButton onDone={done} label="Name" value={name} />
+              <CopyButton onDone={done} label="Email" value={email} />
+              <CopyButton onDone={done} label="Street" value={spot.street} />
+              <CopyButton onDone={done} label="Postcode" value={spot.postcode} />
+              <CopyButton onDone={done} label="How and when" value={text.what} />
+              <CopyButton onDone={done} label="Times and days" value={text.when} />
+            </div>
+          </li>
+          <li>Attach the photos, check, and press Submit yourself.</li>
+        </ol>
+      )}
 
       <h3>Email the ward councillors</h3>
       <label>
         Letter
         <textarea rows={12} value={text.letter} onChange={(e) => setText({ ...text, letter: e.target.value })} />
       </label>
-      <div className="row">
-        <CopyButton onDone={done} label="Addresses" value={recipients} />
-        <button
-          type="button"
-          className="primary"
-          onClick={() => shareFiles(files(), { title: text.subject, text: text.letter }).then(report, fail)}
-        >
-          Share letter with photos
-        </button>
-        <a
-          className="button"
-          href={`mailto:${recipients}?subject=${encodeURIComponent(text.subject)}&body=${encodeURIComponent(text.letter)}`}
-        >
-          Email without photos
-        </a>
-      </div>
-      <p className="hint">The share sheet cannot fill in the recipients: copy the addresses first and paste them into the email.</p>
+      {isNative ? (
+        <>
+          <button type="button" className="primary" onClick={() => emailLetter().catch(fail)} disabled={!recipients}>
+            Email the councillors
+          </button>
+          <p className="hint">Opens your email app (Thunderbird, Gmail…) with the addresses, subject, letter and {photos} in place.</p>
+        </>
+      ) : (
+        <>
+          <div className="row">
+            <CopyButton onDone={done} label="Addresses" value={recipients} />
+            <button
+              type="button"
+              className="primary"
+              onClick={() => shareFiles(files(), { title: text.subject, text: text.letter }).then(report, fail)}
+            >
+              Share letter with photos
+            </button>
+            <a
+              className="button"
+              href={`mailto:${recipients}?subject=${encodeURIComponent(text.subject)}&body=${encodeURIComponent(text.letter)}`}
+            >
+              Email without photos
+            </a>
+          </div>
+          <p className="hint">The share sheet cannot fill in the recipients: copy the addresses first and paste them into the email.</p>
+        </>
+      )}
 
       <button
         type="button"
         className="primary big"
-        onClick={() => confirm(`Mark these ${batch.length} sightings as reported today?`) && markReported(batch.map((s) => s.id))}
+        onClick={() => confirm(`Mark these ${batch.length} sightings as reported today?`) && markAll()}
       >
         Mark {batch.length} as reported
       </button>

@@ -27,6 +27,15 @@ export async function saveToDownloads(filename: string, blob: Blob): Promise<voi
   await write(`Download/${filename}`, Directory.ExternalStorage, blob)
 }
 
+// Into the app's cache, for handing to the council form or an email app; returns their URIs.
+// The photos handed over last time are cleared first, so none lie about.
+export async function writeShared(files: File[]): Promise<string[]> {
+  await Filesystem.rmdir({ path: 'share', directory: Directory.Cache, recursive: true }).catch(() => {})
+  const uris = []
+  for (const f of files) uris.push(await write(`share/${f.name}`, Directory.Cache, f))
+  return uris
+}
+
 export async function shareNative(files: File[], text?: { title?: string; text?: string }): Promise<'shared' | 'cancelled'> {
   const uris = []
   for (const f of files) uris.push(await write(`share/${f.name}`, Directory.Cache, f))
