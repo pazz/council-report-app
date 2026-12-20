@@ -26,7 +26,7 @@ export const KINDS: Record<SpotKind, KindInfo> = {
   'one-parking': { label: 'One parked vehicle', oneOff: true, letter: false },
   'one-driving': { label: 'One driver: speeding or dangerous driving', oneOff: true, letter: false },
   damage: { label: 'Damage to the cycle lane', oneOff: false, letter: true },
-  layout: { label: 'Unsafe layout: bus stop in the lane, too narrow, no line', oneOff: false, letter: true },
+  layout: { label: 'Unsafe layout: bus stop in the lane, too narrow, no line, no crossing', oneOff: false, letter: true },
 }
 
 export const kindOf = (spot: Pick<Spot, 'kind'>): SpotKind => spot.kind ?? 'lane-parking'

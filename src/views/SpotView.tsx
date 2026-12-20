@@ -316,8 +316,9 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
           )}
           <p className="hint">
             For a missing line, such as yellow lines where people park across the route: the council's road markings form also takes
-            requests for new markings. Changes to the layout itself (a bus stop, a narrow lane) are decided by the council, so the letter to
-            the councillors below matters most. A fault, such as traffic lights out, goes by phone: {HIGHWAYS_PHONE}.
+            requests for new markings. Changes to the layout itself (a bus stop, a narrow lane, a new crossing with lights) are decided by
+            the council, so the letter to the councillors below matters most. A fault, such as traffic lights out, goes by phone:{' '}
+            {HIGHWAYS_PHONE}.
           </p>
         </>
       )}

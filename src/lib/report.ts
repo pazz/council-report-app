@@ -94,7 +94,7 @@ export function draft(spot: Spot, batch: Sighting[], all: Sighting[], signature:
     'one-parking': `On ${at}, ${vehicle} was parked in the marked cycle lane on ${where}, forcing cyclists out into the traffic. ${photos}; my camera records the time on the image.`,
     'one-driving': `On ${at}, on ${where}, the driver of ${vehicle} [was driving far too fast / overtook me dangerously close / describe what happened]. ${photos}; my helmet camera records the time on the image.`,
     damage: `The cycle lane on ${where} is damaged: [describe it, for example a pothole about 5 cm deep and 30 cm wide]. People cycling have to swerve around it into the traffic. I photographed it on ${at}. ${photos}.`,
-    layout: `The layout of ${where} puts people cycling in danger: [the bus stop is in the cycle lane, so cyclists have to pull out into the traffic around stopped buses / the cycle lane is too narrow, so cyclists have to ride in the road / vehicles park across the cycle route and block it, and no markings stop them]. I photographed it on ${at}. ${photos}.`,
+    layout: `The layout of ${where} puts people cycling in danger: [the bus stop is in the cycle lane, so cyclists have to pull out into the traffic around stopped buses / the cycle lane is too narrow, so cyclists have to ride in the road / vehicles park across the cycle route and block it, and no markings stop them / there is no safe way to cross the road here: no lights for people walking or cycling]. I photographed it on ${at}. ${photos}.`,
   }[kind]
 
   const names = councillors
@@ -129,7 +129,7 @@ export function draft(spot: Spot, batch: Sighting[], all: Sighting[], signature:
     damage:
       'I have reported it to the council. I would be grateful if you could make sure it is repaired soon: until then it is a danger to people cycling.',
     layout:
-      "I would be grateful if you could ask the council's highways team to change the layout here so that it is safe to cycle, for example [by moving the bus stop out of the cycle lane / by widening the lane / with yellow lines or bollards that keep the route clear].",
+      "I would be grateful if you could ask the council's highways team to change the layout here so that it is safe to cycle and walk, for example [by moving the bus stop out of the cycle lane / by widening the lane / with yellow lines or bollards that keep the route clear / with a crossing with lights for people walking and cycling (a toucan crossing)].",
   }[kind]
   const letter = [
     names.length
