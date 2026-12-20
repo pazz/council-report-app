@@ -870,6 +870,8 @@ public class LiveActivity extends AppCompatActivity {
     private final android.media.session.MediaController.Callback onPlayer = new android.media.session.MediaController.Callback() {
         @Override
         public void onPlaybackStateChanged(android.media.session.PlaybackState state) {
+            if (player != null && state != null && state.getState() == android.media.session.PlaybackState.STATE_PLAYING)
+                getSharedPreferences("live", MODE_PRIVATE).edit().putString("musicApp", player.getPackageName()).apply();
             showTrack();
         }
 
@@ -899,24 +901,39 @@ public class LiveActivity extends AppCompatActivity {
         }
     }
 
-    // The player to show: one that is playing, or else the most recent (the list comes newest first).
+    // The player to show: one that is playing, or else the music app that played last, or else the
+    // most recent music player (the list comes newest first). Sessions that can't play (Teams keeps
+    // one for calls, without a state) don't count: with none left the pads send media keys, which
+    // Android gives to the app that last played and so wakes Spotify; its session then turns up here.
     private void pickPlayer(List<android.media.session.MediaController> all) {
-        android.media.session.MediaController next = null;
+        android.media.session.MediaController next = null, usual = null;
+        String last = getSharedPreferences("live", MODE_PRIVATE).getString("musicApp", null);
         if (all != null)
             for (android.media.session.MediaController c : all) {
-                if (next == null) next = c;
                 android.media.session.PlaybackState st = c.getPlaybackState();
-                if (st != null && st.getState() == android.media.session.PlaybackState.STATE_PLAYING) {
+                if (!canPlay(st)) continue;
+                if (st.getState() == android.media.session.PlaybackState.STATE_PLAYING) {
                     next = c;
+                    getSharedPreferences("live", MODE_PRIVATE).edit().putString("musicApp", c.getPackageName()).apply();
                     break;
                 }
+                if (usual == null && c.getPackageName().equals(last)) usual = c;
+                if (next == null) next = c;
             }
+        if (usual != null && (next == null || next.getPlaybackState().getState() != android.media.session.PlaybackState.STATE_PLAYING))
+            next = usual;
         if (player != null && (next == null || !next.getSessionToken().equals(player.getSessionToken())))
             player.unregisterCallback(onPlayer);
         if (next != null && (player == null || !next.getSessionToken().equals(player.getSessionToken())))
             next.registerCallback(onPlayer, main);
         player = next;
         showTrack();
+    }
+
+    private static boolean canPlay(android.media.session.PlaybackState st) {
+        long can = android.media.session.PlaybackState.ACTION_PLAY | android.media.session.PlaybackState.ACTION_PLAY_PAUSE
+                | android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT;
+        return st != null && st.getState() != android.media.session.PlaybackState.STATE_NONE && (st.getActions() & can) != 0;
     }
 
     private boolean playing() {
@@ -965,7 +982,15 @@ public class LiveActivity extends AppCompatActivity {
             return;
         }
         mediaKey(key);
+        // A woken player makes its session before it has a state, so look again for a few seconds.
+        if (sessions != null)
+            for (long ms : new long[] {700, 1500, 3000, 5000})
+                main.postDelayed(lookAgain, ms);
     }
+
+    private final Runnable lookAgain = () -> {
+        if (player == null && !isFinishing()) watchMusic();
+    };
 
     // Felt, not read (as in the web app): a tick when the helmet photo is taken, then one pulse when a
     // photo is saved, two when it has a position.
