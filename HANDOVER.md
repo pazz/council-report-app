@@ -1,10 +1,10 @@
 # Handover: council-report-app
 
-State on 19 December 2026. Web app live at https://pazz.github.io/council-report-app/ (repo `pazz/council-report-app`, public, MIT).
+State on 20 December 2026 (repo `pazz/council-report-app`, public, MIT). Since 20 December `main` is the Android app. The browser app (PWA on GitHub Pages) is kept on the branch `old-poc` and no longer maintained; the code in `src/` still runs in a browser (the e2e tests use that), but nothing is published as a web app.
 
 ## Purpose
 
-A phone web app (PWA) for keeping watch on a few trouble spots where vehicles park in Liverpool cycle lanes. You photograph offences over weeks; the app groups the photos into spots and, for each spot, drafts one batch report for Liverpool City Council's online form and a letter to the ward councillors. The aim is to show persistent parking at a place so that the council sends enforcement. It replaces, for this use, the desktop tools in `~/tmp.cam/` (`report-parking`, `dashcam-stills`), whose handover is `~/tmp.cam/HANDOVER.md`.
+An Android app (it started as a phone web app) for keeping watch on a few trouble spots where vehicles park in Liverpool cycle lanes. You photograph offences over weeks; the app groups the photos into spots and, for each spot, drafts one batch report for Liverpool City Council's online form and a letter to the ward councillors. The aim is to show persistent parking at a place so that the council sends enforcement. It replaces, for this use, the desktop tools in `~/tmp.cam/` (`report-parking`, `dashcam-stills`), whose handover is `~/tmp.cam/HANDOVER.md`.
 
 ## How it works
 
@@ -23,14 +23,14 @@ A phone web app (PWA) for keeping watch on a few trouble spots where vehicles pa
 
 ## Development
 
-- Stack: React 19, TypeScript, Vite, Dexie, vite-plugin-pwa, Leaflet, Vitest, Playwright, as in `readwiththem`.
+- Stack: React 19, TypeScript, Vite, Dexie, Leaflet, Vitest, Playwright, as in `readwiththem`; Capacitor 9 and Java for Android. vite-plugin-pwa was removed on 20 December.
 - `npm run dev`; `npm run android` and `npm run android:install` (JDK 21, Android SDK in `~/Android/Sdk`, see README); `npm run check` (types, lint, Prettier, unit tests); `npm run test:e2e` (Playwright, Pixel 7 profile, network stubbed). On this machine run e2e with `WAYLAND_DISPLAY` and `XDG_SESSION_TYPE` unset.
-- CI (`.github/workflows/ci.yml`) runs check and e2e, then deploys `main` to GitHub Pages. A push to `main` goes live in about two minutes.
-- The installed PWA updates in the background: open it, wait a few seconds, close it from recent apps and reopen.
+- CI (`.github/workflows/ci.yml`) runs check and e2e and builds the debug APK (kept as a workflow artifact) on every push. It no longer deploys to GitHub Pages; the site there still shows the last web build until Pages is switched off in the repository settings.
+- Drop-downs are capped at the screen width (`select { max-width: 100% }`): a long option once made the whole spot page scroll sideways.
 
-## Android app (branch `android-app`): the product now
+## Android app (on `main` since 20 December; developed on `android-app` before): the product now
 
-The user now wants only the Android app; the web build (GitHub Pages from `main`) need not be kept up. The app is the web app wrapped with Capacitor 9 (`android/`, app id `io.github.pazz.councilreport`, "Cycle lane parking") plus native code for the Techalogic DC-1 helmet camera. On 19 December the two earlier Android apps (`main`'s `io.github.pazz.cyclelane` and this branch's live view) were merged into this one and tested on the Pixel 9 Pro (Android 17) with the camera.
+The user wants only the Android app. The app is the web app wrapped with Capacitor 9 (`android/`, app id `io.github.pazz.councilreport`, "Cycle lane parking") plus native code for the Techalogic DC-1 helmet camera. On 19 December the two earlier Android apps (`main`'s `io.github.pazz.cyclelane` and this branch's live view) were merged into this one and tested on the Pixel 9 Pro (Android 17) with the camera.
 
 - **Capture screen** (in the app): helmet camera status with "Connect" and "Fetch N new photos" (photos taken with the camera's or remote's button), "Helmet live view", and "Take photo" (the phone's camera app). Photos from the live view are imported when the app comes back to the front, and recorded with their camera file name (`source: dc1:<name>`) so that "Fetch" skips them.
 - **Native side** (`android/app/src/main/java/io/github/pazz/councilreport/`):

@@ -1,75 +1,65 @@
 # Cycle lane parking
 
-A web app for photographing vehicles parked in cycle lanes in Liverpool, collecting
-the photos by place over weeks, and reporting a whole batch at once to the council
-and to the ward councillors.
+An Android app for reporting what makes cycling in Liverpool unsafe: vehicles parked
+in cycle lanes, speeding, damaged lanes and unsafe road layouts. Photos come from a
+helmet camera (Techalogic DC-1) or the phone, are collected by place over weeks, and
+are reported in one go to the council, the ward councillors or the police.
 
-Open [pazz.github.io/council-report-app](https://pazz.github.io/council-report-app/)
-on a phone and add it to the home screen.
+The browser version that used to run on GitHub Pages is kept on the
+[`old-poc`](../../tree/old-poc) branch and no longer maintained.
 
 ## How it works
 
-1. **Capture.** Take a photo (the phone's GPS position and the time are recorded),
-   or import pictures such as helmet-camera stills; their time comes from the file
-   name or EXIF, and their place from EXIF GPS or a tap on the map.
-2. **Spots.** Photos are grouped by street. Select some and press _Make spot_ to
-   mark a trouble spot; later photos within its radius join it by themselves.
-3. **Report.** A spot's page drafts the report for all unreported photos: count,
-   dates, times, repeat registrations and the running total. It then helps with
-   - the council's [problem parking form](https://liverpool.gov.uk/contact-us/streets-and-roads/report-problem-parking/):
-     copy buttons for each field and a button that saves the photos for the
-     form's file picker (a web page cannot fill in another site's form);
-   - a letter to the ward councillors, shared with the photos through the
-     phone's share sheet (for example into Gmail).
+1. **Capture.** The app opens in a full-screen live view of the helmet camera, with
+   big pads for a helmet photo, a phone photo and the music player. Each photo gets
+   the phone's GPS position and the time; photos taken with the camera's own remote
+   come in by themselves.
+2. **Spots.** Photos are grouped by street. Select some and press _Make spot_, then
+   say what it is: parking or speeding that keeps happening, one parked vehicle,
+   one driver, damage to the cycle lane, or an unsafe layout. Later photos within a
+   recurring spot's radius join it by themselves.
+3. **Report.** A spot's page drafts the text for all unreported photos and opens
+   the right place for its type, inside the app:
+   - the council's problem parking form, filled in with the photos attached;
+   - the council's pothole map or road markings form;
+   - Merseyside Police's report pages;
+   - a letter to the ward councillors, handed whole (addresses, text, photos) to
+     the email app, with your own councillors copied in when the spot is elsewhere.
 4. **Mark reported.** The photos stay, marked with the date, so the next report
    covers only new ones but can cite the total.
 
-Nothing is ever submitted automatically. The council form has a reCAPTCHA and
-you press Submit yourself.
+Nothing is ever submitted automatically: you check each form and press Submit
+yourself.
 
 ## Privacy
 
-Photos, your name and your email stay in the browser on your phone; download a
-backup in Settings now and then. Look-ups send only a position to OpenStreetMap
-Nominatim (street) and postcodes.io (postcode and ward). Councillor names and
-council email addresses come from Liverpool's public councillor directory and
-are refreshed at each deployment (`npm run councillors`).
+Photos, your name, email and postcode stay on the phone; download a backup in
+Settings now and then (uninstalling the app deletes its photos). Look-ups send only
+a position to OpenStreetMap Nominatim (street) and postcodes.io (postcode and ward),
+and your postcode to postcodes.io (your ward). The councillor list comes from
+Liverpool's public councillor directory, refreshed weekly by the app.
 
 ## Development
 
-Needs Node 22 or later.
+The app is the React/TypeScript/Vite code in `src/`, wrapped with Capacitor
+(`android/`), plus native Java for the helmet camera, the live view and the report
+windows (`android/app/src/main/java/io/github/pazz/councilreport/`). The camera
+protocol is in `src/lib/dc1.ts` and [docs/dc1-protocol.md](docs/dc1-protocol.md);
+the state of things in [HANDOVER.md](HANDOVER.md).
 
-```sh
-npm ci
-npm run dev        # local dev server (add -- --host to try it on a phone)
-npm run check      # types, lint, formatting, unit tests
-npm run test:e2e   # browser tests against the production build, network stubbed
-```
-
-React, TypeScript and Vite; IndexedDB through Dexie; Leaflet with OpenStreetMap
-tiles; a service worker from vite-plugin-pwa. CI runs the checks on every push and
-publishes each green push to `main` to GitHub Pages.
-
-## Android app and helmet camera
-
-The same app wrapped with Capacitor (`android/`), plus a small native plugin that
-joins a Techalogic DC-1 helmet camera's Wi-Fi
-(`android/app/src/main/java/io/github/pazz/cyclelane/Dc1CameraPlugin.java`). In the
-app the big button takes a photo with the helmet camera and places it at the
-phone's GPS position, and photos taken with the camera's remote can be fetched.
-The camera protocol is in `src/lib/dc1.ts` and [docs/dc1-protocol.md](docs/dc1-protocol.md).
-
-Needs JDK 21 and the Android SDK (platform 37, build tools 37), with
+Needs Node 22 or later, JDK 21 and the Android SDK (platform 37), with
 `android/local.properties` saying `sdk.dir=…`.
 
 ```sh
+npm ci
+npm run check             # types, lint, formatting, unit tests
+npm run test:e2e          # the screens in a browser, network stubbed
 export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
 npm run android           # web build, cap sync, debug APK
 npm run android:install   # onto the phone connected by USB (adb)
 ```
 
-The app keeps its own data, separate from the web app's: move it with Settings,
-Download backup / Restore backup.
+CI runs the checks and the browser tests, and builds the debug APK, on every push.
 
 ## Licence
 

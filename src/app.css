@@ -526,3 +526,8 @@ button.link {
   color: var(--color-accent-ink);
   text-decoration: underline;
 }
+
+/* A drop-down is as wide as its longest option: keep it within the screen. */
+select {
+  max-width: 100%;
+}
