@@ -20,7 +20,7 @@ export interface Sighting extends Partial<Place> {
 }
 
 // What a spot is about; it decides the wording and where the report goes (src/lib/kinds.ts).
-export type SpotKind = 'lane-parking' | 'speeding' | 'one-parking' | 'one-driving' | 'damage' | 'danger'
+export type SpotKind = 'lane-parking' | 'speeding' | 'one-parking' | 'one-driving' | 'damage' | 'layout'
 
 export interface Spot extends Place {
   kind?: SpotKind // missing on spots made before types: cycle lane parking

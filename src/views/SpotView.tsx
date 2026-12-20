@@ -306,15 +306,18 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
           </p>
         </>
       )}
-      {kind === 'danger' && (
+      {kind === 'layout' && (
         <>
-          <h3>Phone the council</h3>
-          <a className="button primary" href={'tel:' + HIGHWAYS_PHONE.replace(/\s/g, '')}>
-            Call {HIGHWAYS_PHONE}
-          </a>
+          <h3>Council</h3>
+          {pageButton(
+            MARKINGS_FORM,
+            'Ask for new road markings',
+            'The description is copied: paste it in. The photos are attached when the form asks for them.',
+          )}
           <p className="hint">
-            The council takes traffic light faults and road emergencies by phone only. Read out the description above, with the exact place.
-            If someone is in danger now, call 999.
+            For a missing line, such as yellow lines where people park across the route: the council's road markings form also takes
+            requests for new markings. Changes to the layout itself (a bus stop, a narrow lane) are decided by the council, so the letter to
+            the councillors below matters most. A fault, such as traffic lights out, goes by phone: {HIGHWAYS_PHONE}.
           </p>
         </>
       )}

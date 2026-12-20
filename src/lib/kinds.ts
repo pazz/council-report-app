@@ -4,7 +4,8 @@ import type { Spot, SpotKind } from '../types'
 // - parking: the "report problem parking" form, which the app fills in;
 // - potholes and surface damage: a map-based form (cycle paths are repaired from 2.5 cm deep);
 // - worn road markings: their own form;
-// - traffic lights: by phone only, 0151 233 3001 (also for emergencies on the road);
+// - new road markings (such as yellow lines where people park across a route): the road markings form;
+// - faults such as traffic lights out: by phone only, 0151 233 3001 (also for emergencies on the road);
 // - a driver: Merseyside Police's road traffic report (not checked: the site blocks scripts).
 export const PARKING_FORM = 'https://liverpool.gov.uk/contact-us/streets-and-roads/report-problem-parking/'
 export const POTHOLE_MAP = 'https://liverpool.gov.uk/parking-roads-and-travel/report-an-issue/roads-and-pavements/potholes-map/'
@@ -25,7 +26,7 @@ export const KINDS: Record<SpotKind, KindInfo> = {
   'one-parking': { label: 'One parked vehicle', oneOff: true, letter: false },
   'one-driving': { label: 'One driver: speeding or dangerous driving', oneOff: true, letter: false },
   damage: { label: 'Damage to the cycle lane', oneOff: false, letter: true },
-  danger: { label: 'Danger, such as traffic lights out', oneOff: false, letter: true },
+  layout: { label: 'Unsafe layout: bus stop in the lane, too narrow, no line', oneOff: false, letter: true },
 }
 
 export const kindOf = (spot: Pick<Spot, 'kind'>): SpotKind => spot.kind ?? 'lane-parking'

@@ -94,7 +94,7 @@ export function draft(spot: Spot, batch: Sighting[], all: Sighting[], signature:
     'one-parking': `On ${at}, ${vehicle} was parked in the marked cycle lane on ${where}, forcing cyclists out into the traffic. ${photos}; my camera records the time on the image.`,
     'one-driving': `On ${at}, on ${where}, the driver of ${vehicle} [was driving far too fast / overtook me dangerously close / describe what happened]. ${photos}; my helmet camera records the time on the image.`,
     damage: `The cycle lane on ${where} is damaged: [describe it, for example a pothole about 5 cm deep and 30 cm wide]. People cycling have to swerve around it into the traffic. I photographed it on ${at}. ${photos}.`,
-    danger: `There is a danger on ${where}: [describe it, for example the traffic lights at the junction with ... are out]. I saw it on ${at}. ${photos}.`,
+    layout: `The layout of ${where} puts people cycling in danger: [the bus stop is in the cycle lane, so cyclists have to pull out into the traffic around stopped buses / the cycle lane is too narrow, so cyclists have to ride in the road / vehicles park across the cycle route and block it, and no markings stop them]. I photographed it on ${at}. ${photos}.`,
   }[kind]
 
   const names = councillors
@@ -111,7 +111,7 @@ export function draft(spot: Spot, batch: Sighting[], all: Sighting[], signature:
     'one-parking': `Vehicle parked in the cycle lane on ${spot.street || spot.name}`,
     'one-driving': `Dangerous driving on ${spot.street || spot.name}`,
     damage: `Damaged cycle lane on ${spot.street || spot.name}`,
-    danger: `Danger on ${spot.street || spot.name}`,
+    layout: `Unsafe layout for cycling on ${spot.street || spot.name}`,
   }[kind]
   const about = {
     'lane-parking': 'a recurring parking problem in your ward',
@@ -119,7 +119,7 @@ export function draft(spot: Spot, batch: Sighting[], all: Sighting[], signature:
     'one-parking': 'a vehicle parked in a cycle lane in your ward',
     'one-driving': 'dangerous driving in your ward',
     damage: 'a damaged cycle lane in your ward',
-    danger: 'a danger on the road in your ward',
+    layout: 'a part of the road in your ward that is unsafe to cycle',
   }[kind]
   const ask = {
     'lane-parking': `${when} I have reported this to the council through its problem parking form. I would be grateful if you could ask for regular enforcement patrols at this location, or for camera enforcement of the cycle lane.`,
@@ -128,7 +128,8 @@ export function draft(spot: Spot, batch: Sighting[], all: Sighting[], signature:
     'one-driving': 'I have reported this to Merseyside Police.',
     damage:
       'I have reported it to the council. I would be grateful if you could make sure it is repaired soon: until then it is a danger to people cycling.',
-    danger: 'I have reported it to the council. I would be grateful if you could make sure it is put right quickly.',
+    layout:
+      "I would be grateful if you could ask the council's highways team to change the layout here so that it is safe to cycle, for example [by moving the bus stop out of the cycle lane / by widening the lane / with yellow lines or bollards that keep the route clear].",
   }[kind]
   const letter = [
     names.length

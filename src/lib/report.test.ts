@@ -47,6 +47,7 @@ test('each kind of spot has its own wording', () => {
   expect(d('speeding', batch).what).toContain('Vehicles regularly drive too fast on Smithdown Road (L15 3JL)')
   expect(d('speeding', batch).letter).toContain('speed checks')
   expect(d('damage').subject).toBe('Damaged cycle lane on Smithdown Road')
-  expect(d('danger').letter).toContain('I am writing about a danger on the road in your ward.')
+  expect(d('layout').letter).toContain('I am writing about a part of the road in your ward that is unsafe to cycle.')
+  expect(d('layout').what).toContain('[the bus stop is in the cycle lane')
   expect(draft(spot, one, one, 'X', []).subject).toBe('Repeated parking in the cycle lane on Smithdown Road') // no kind: cycle lane parking
 })
