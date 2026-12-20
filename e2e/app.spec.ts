@@ -33,9 +33,9 @@ test('photos at one place become a spot and a batch report', async ({ page }) =>
   await start(page)
   await takePhoto(page)
   await expect(page.getByText('Smithdown Road, L15 3JL')).toBeVisible()
-  await page.getByLabel('Registration').fill('ab12 cde')
+  await page.getByLabel('Registration').fill('ab12 cde') // the one photo of the ride so far
   await takePhoto(page)
-  await expect(page.getByText('2 unreported, 0 spots')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'New photos (2)' })).toBeVisible()
 
   await page.getByRole('link', { name: 'Sightings', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Smithdown Road, L15 3JL (2)' })).toBeVisible()
@@ -79,14 +79,14 @@ test('a photo is saved even when the GPS never answers', async ({ page }) => {
   await start(page)
   await takePhoto(page)
   await expect(page.getByText(/Saved in [\d.]+ s\. Waiting for the GPS position…/)).toBeVisible()
-  await expect(page.getByText('1 unreported, 0 spots')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'New photos (1)' })).toBeVisible()
 })
 
 test('an imported still takes its time from the file name and its place from the map', async ({ page }) => {
   await start(page)
+  await page.getByRole('link', { name: 'Sightings', exact: true }).click()
   await page.getByText('Import pictures').locator('input').setInputFiles(photo('2026-03-04_08-15-02.png'))
   await expect(page.getByText('Imported 1.')).toBeVisible()
-  await page.getByRole('link', { name: 'Sightings', exact: true }).click()
   await expect(page.getByRole('heading', { name: /Needs a location \(1\)/ })).toBeVisible()
   await page.getByRole('button', { name: 'Open sighting 4 Mar 08:15' }).click()
   await page.getByRole('button', { name: 'Set location' }).click()

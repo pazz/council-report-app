@@ -6,6 +6,8 @@ import { KINDS, kindOf } from '../lib/kinds'
 import { Thumb } from '../components/Thumb'
 import { SightingSheet } from '../components/SightingSheet'
 import { MapPicker } from '../components/MapPicker'
+import { importPictures } from '../lib/importPictures'
+import { REMIND_AFTER, useUnsaved } from '../lib/backupReminder'
 import type { Sighting } from '../types'
 
 export function SightingsView() {
@@ -17,6 +19,8 @@ export function SightingsView() {
   const [openId, setOpenId] = useState<string>()
   const [mapOpen, setMapOpen] = useState(false)
   const [error, setError] = useState('')
+  const [imported, setImported] = useState('')
+  const unsaved = useUnsaved()
   if (!data) return null
   const { spots, sightings } = data
 
@@ -35,6 +39,12 @@ export function SightingsView() {
   return (
     <section className={selected.size ? 'selecting' : undefined}>
       <h1>Sightings</h1>
+      {unsaved >= REMIND_AFTER && (
+        <p className="warn">
+          {unsaved} photos are in no backup yet, and uninstalling the app would delete them. <a href="#/settings">Settings</a>, Download
+          backup.
+        </p>
+      )}
       <h2>Spots</h2>
       {spots.length === 0 && <p className="hint">No spots yet. Select photos below and press “Make spot”.</p>}
       <ul className="spots">
@@ -53,7 +63,29 @@ export function SightingsView() {
           )
         })}
       </ul>
-      <h2>Not in a spot</h2>
+      <div className="group-head">
+        <h2>Not in a spot</h2>
+        {/* Pictures from the gallery or another camera; the app's own photos come in by themselves. */}
+        <label className="text-link">
+          Import pictures
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={(e) => {
+              // Copied first: clearing the input below empties its live FileList.
+              void importPictures([...(e.target.files ?? [])], setImported)
+              e.target.value = ''
+            }}
+          />
+        </label>
+      </div>
+      {imported && (
+        <p role="status" className="status">
+          {imported}
+        </p>
+      )}
       {loose.length === 0 ? (
         <p className="hint">Nothing here.</p>
       ) : (

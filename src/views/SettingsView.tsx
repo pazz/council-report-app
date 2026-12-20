@@ -8,6 +8,7 @@ import { hasHelmetCamera } from '../lib/helmet'
 import { Dc1, isNative, type LiveOptions } from '../lib/native'
 import { wardOf, tidyPostcode } from '../lib/geo'
 import { councillorsFor, councillorsUpdated } from '../lib/councillors'
+import { REMIND_AFTER, useUnsaved } from '../lib/backupReminder'
 
 export function SettingsView() {
   const [name, setName] = useState(readPref('name'))
@@ -37,6 +38,8 @@ export function SettingsView() {
     setLive((old) => old && { ...old, ...o })
     void Dc1.setLiveOptions(o)
   }
+  const [backupAt, setBackupAt] = useState(readPref('backupAt'))
+  const unsaved = useUnsaved(backupAt)
   const usage = useLiveQuery(() => navigator.storage?.estimate?.() ?? Promise.resolve(undefined))
 
   const backup = async () => {
@@ -44,6 +47,8 @@ export function SettingsView() {
     const blob = await serialiseBackup({ spots: await db.spots.toArray(), sightings: await db.sightings.toArray() })
     try {
       await download(`council-report-backup-${new Date().toLocaleDateString('en-CA')}.jsonl`, blob, blob.type)
+      writePref('backupAt', new Date().toISOString())
+      setBackupAt(readPref('backupAt'))
       setStatus(hasHelmetCamera ? 'Saved in Download.' : '')
     } catch (e) {
       setStatus('Could not save the backup: ' + (e as Error).message)
@@ -73,7 +78,9 @@ export function SettingsView() {
   return (
     <section>
       <h1>Settings</h1>
-      <p className="hint">Used only to fill in the council form and to sign letters. They stay on this phone.</p>
+      <p className="hint">
+        Used to fill in the council's forms and to sign letters; the council and councillors reply to your email. They stay on this phone.
+      </p>
       <label>
         Your name
         <input value={name} autoComplete="name" onChange={(e) => (setName(e.target.value), writePref('name', e.target.value))} />
@@ -105,40 +112,23 @@ export function SettingsView() {
             <input type="checkbox" checked={live.startInLive} onChange={(e) => setLiveOption({ startInLive: e.target.checked })} />
             Open the live view when the app starts
           </label>
-          <p className="hint">Layout</p>
-          {(
-            [
-              ['edges', 'Picture on the whole screen, buttons at its edges, upright or sideways (a tap anywhere presses the nearest)'],
-              ['beside', 'Buttons in a column beside the picture (below it when upright)'],
-              ['pages', 'Buttons beside the picture, music on a second page (swipe the buttons)'],
-            ] as const
-          ).map(([value, text]) => (
-            <label className="check" key={value}>
-              <input type="radio" name="layout" checked={live.layout === value} onChange={() => setLiveOption({ layout: value })} />
-              {text}
-            </label>
-          ))}
-          {live.layout === 'edges' && (
-            <label>
-              Buttons when upright
-              <select value={live.upright} onChange={(e) => setLiveOption({ upright: e.target.value as LiveOptions['upright'] })}>
-                <option value="sides">At the sides, full height (as sideways)</option>
-                <option value="rows">In a row at the top and at the bottom</option>
-              </select>
-            </label>
-          )}
-          {live.layout === 'edges' && (
-            <label>
-              Song name after a new song or play
-              <select value={live.songSeconds} onChange={(e) => setLiveOption({ songSeconds: Number(e.target.value) })}>
-                {[0, 5, 10, 20, 30].map((n) => (
-                  <option key={n} value={n}>
-                    {n === 0 ? 'Not shown' : `${n} seconds`}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+          <label>
+            Buttons when upright
+            <select value={live.upright} onChange={(e) => setLiveOption({ upright: e.target.value as LiveOptions['upright'] })}>
+              <option value="sides">At the sides, full height (as sideways)</option>
+              <option value="rows">In a row at the top and at the bottom</option>
+            </select>
+          </label>
+          <label>
+            Song name, after a new song or play
+            <select value={live.songSeconds} onChange={(e) => setLiveOption({ songSeconds: Number(e.target.value) })}>
+              {[0, 5, 10, 20, 30].map((n) => (
+                <option key={n} value={n}>
+                  {n === 0 ? 'Not shown' : `${n} seconds`}
+                </option>
+              ))}
+            </select>
+          </label>
         </>
       )}
 
@@ -148,6 +138,10 @@ export function SettingsView() {
           ? 'Photos are kept in this app only. Uninstalling it deletes them.'
           : 'Photos live only in this browser. Clearing site data, or uninstalling the browser, deletes them.'}
         {usage?.usage !== undefined && ` In use: ${Math.round(usage.usage / 1e6)} MB.`}
+      </p>
+      <p className={unsaved >= REMIND_AFTER ? 'warn' : 'hint'}>
+        {backupAt ? `Last backup: ${new Date(backupAt).toLocaleDateString('en-GB')}, ` : 'No backup yet, '}
+        {unsaved === 0 ? 'nothing new since.' : `${unsaved} photo${unsaved === 1 ? '' : 's'} ${backupAt ? 'since' : 'not in one'}.`}
       </p>
       <div className="row">
         <button type="button" onClick={() => void backup()}>
@@ -171,7 +165,7 @@ export function SettingsView() {
         (your ward). Nothing is sent to the council or to councillors until you do it yourself.{' '}
         {isNative &&
           `Ward councillors: ${listDate ? `from the council, ${new Date(listDate).toLocaleDateString('en-GB')}` : 'the list built into the app'}.`}{' '}
-        Source: <a href="https://github.com/pazz/council-report-app">github.com/pazz/council-report-app</a>
+        Version {APP_VERSION}. Source: <a href="https://github.com/pazz/council-report-app">github.com/pazz/council-report-app</a>
       </p>
     </section>
   )

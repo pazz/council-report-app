@@ -76,7 +76,6 @@ public class LiveActivity extends AppCompatActivity {
     private ImageCapture phone;
     private androidx.camera.core.Camera phoneCam;
     private View phonePad;
-    private LinearLayout chooser; // the zoom choices beside the Phone pad, while open
     private LocationManager lm;
     private Location fix;
     // The last 10 minutes of positions, to place photos taken with the camera's remote by their time.
@@ -105,6 +104,7 @@ public class LiveActivity extends AppCompatActivity {
         getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         fullScreen();
         setContentView(layout());
+        getOnBackPressedDispatcher().addCallback(this, backToLive);
         ask.launch(new String[] { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.CAMERA, Manifest.permission.NEARBY_WIFI_DEVICES,
             // Android 17: without it, traffic to the camera's address silently times out.
             "android.permission.ACCESS_LOCAL_NETWORK" });
@@ -114,32 +114,24 @@ public class LiveActivity extends AppCompatActivity {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
     }
 
-    // Upright, the picture (16:9) sits at the top at full width and the buttons fill the rest;
-    // turned sideways, the picture fills the screen and the buttons stand in a column beside it.
-    // The live view is the app's main screen, used on the handlebars, sideways, at a glance. Its look
-    // (with the unslop and mobile-app-ui-design skills): quiet graphite, white line icons (lucide), red
-    // only on the helmet shutter, and a thin white stroke, like lane paint, on the pad that just fired.
-    // Three layouts, chosen in Settings ("layout"; Dc1Plugin.setLiveOptions):
-    // - edges (default): the picture fills the screen; see-through pads stand in the strips beside it,
-    //   music on the left, photos on the right; a tap anywhere fires the nearest pad. Gestures (Edges):
-    //   sideways in the top half switches the lens, sideways in the bottom half seeks in the song, up
-    //   and down changes the music volume; Back (to the reports) is a pad under Phone. Upright the
-    //   picture is centre-cropped and the pads stand at the sides as sideways, or in rows at the top
-    //   and bottom (pref "upright": sides or rows). A tap in the middle hides or shows the pads;
-    // - beside: the picture, and a column of pads beside it (below it when upright);
-    // - pages: the same, with music on a second page of pads (swipe the pads sideways).
-    // The other two: round buttons on the picture for the reports (back to the rest of the app) and the
-    // lens; a sideways swipe on the picture also switches the lens.
+    // The live view is the app's main screen, used on the handlebars, at a glance. Its look (with the
+    // unslop and mobile-app-ui-design skills): quiet graphite, white line icons (lucide), red only on
+    // the helmet shutter, and a thin white stroke, like lane paint, on the pad that just fired.
+    // The picture fills the screen; see-through pads stand in the strips beside it, music on the left,
+    // photos on the right; a tap anywhere fires the nearest pad. Gestures (Edges): sideways in the top
+    // half switches the lens, sideways in the bottom half seeks in the song, up and down changes the
+    // music volume; Back (to the reports) is a pad under Phone. Upright the picture is centre-cropped
+    // and the pads stand at the sides as sideways, or in rows at the top and bottom (pref "upright":
+    // sides or rows). A tap in the middle hides or shows the pads. (Two other layouts, the pads
+    // beside the picture and music on a second page, were removed on 20 December.)
     private static final int SURFACE = 0xCC19191B, RAISED = 0xFF232325, SHUTTER = 0xFFB3261E;
     private static final int TEXT = 0xFFEDEDED, TEXT_2 = 0xFFA1A1A6, HAIRLINE = 0x14EDEDED;
-    private String mode;
-    private int page; // 0 photo pads, 1 music (pages layout only)
     private View flash;
     private android.widget.ImageView thumb, playIcon;
-    private final List<View> pads = new ArrayList<>(); // what a tap anywhere can fire (edges layout)
-    // Edges layout: the song panel (name, and a bar and times while seeking), shown for a while after
-    // the song changes or starts; and hide mode, where a tap in the middle hides or shows the pads.
-    private boolean edgesMode, hidden, rowsMode;
+    private final List<View> pads = new ArrayList<>(); // what a tap anywhere can fire
+    // The song panel (name, and a bar and times while seeking), shown for a while after the song
+    // changes or starts; and hide mode, where a tap in the middle hides or shows the pads.
+    private boolean hidden, rowsMode;
     private int songSeconds;
     private LinearLayout songPanel;
     private android.widget.ProgressBar seekBar;
@@ -150,26 +142,21 @@ public class LiveActivity extends AppCompatActivity {
 
     private View layout() {
         boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-        mode = getSharedPreferences("live", MODE_PRIVATE).getString("layout", "edges");
-        boolean edges = mode.equals("edges"); // upright too: the same, turned a quarter
-        boolean upEdges = edges && !wide;
+        boolean upEdges = !wide; // upright: the same, turned a quarter
         // Upright, the pads stand at the sides at full height as sideways ("sides", default), or in a
         // row at the top and one at the bottom ("rows"); Settings.
         boolean upRows = upEdges && getSharedPreferences("live", MODE_PRIVATE).getString("upright", "sides").equals("rows");
         rowsMode = upRows;
-        edgesMode = edges;
         android.content.SharedPreferences prefs = getSharedPreferences("live", MODE_PRIVATE);
         songSeconds = prefs.getInt("songSeconds", 10);
         hidden = prefs.getBoolean("hidden", false);
         shown.clear();
         songPanel = null;
-        boolean paged = mode.equals("pages");
         pads.clear();
-        chooser = null; // it belonged to the old screen
         CharSequence said = status != null ? status.getText() : "Connecting to the helmet camera… (press its button twice)";
 
-        // The picture, and what floats on it. In the edges layout this is the whole screen.
-        FrameLayout picture = edges ? new Edges(this) : new Swipe(this, dir -> nextLens());
+        // The picture, and what floats on it: the whole screen.
+        FrameLayout picture = new Edges(this);
         picture.setBackgroundColor(0xFF0F0F10);
         Player playing = big != null ? big.getPlayer() : null;
         if (big != null) big.setPlayer(null);
@@ -186,15 +173,13 @@ public class LiveActivity extends AppCompatActivity {
         flash.setAlpha(0);
         picture.addView(flash, new FrameLayout.LayoutParams(-1, -1));
 
-        int shutter = edges ? 0x8CB3261E : SHUTTER, surface = edges ? 0x59141415 : SURFACE;
+        int shutter = 0x8CB3261E, surface = 0x59141415; // see-through over the picture
         View helmetPad = pad(R.drawable.ic_camera, "Helmet", shutter, this::helmetPhoto);
         helmet = helmetPad;
         helmet.setEnabled(cam != null);
-        phonePad = pad(R.drawable.ic_smartphone, phoneLabel(), surface, this::phonePhoto);
-        phonePad.setOnLongClickListener(v -> {
-            openChooser(false);
-            return true;
-        });
+        // A tap opens the phone camera full screen (to see what is in the picture); holding the pad
+        // takes a photo at once, without looking.
+        phonePad = pad(R.drawable.ic_smartphone, phoneLabel(), surface, this::openCamera);
         View prev = pad(R.drawable.ic_skip_back, null, surface, () -> music(KeyEvent.KEYCODE_MEDIA_PREVIOUS));
         View play = pad(R.drawable.ic_play, null, surface, () -> music(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
         playIcon = (android.widget.ImageView) ((LinearLayout) play).getChildAt(0);
@@ -222,7 +207,7 @@ public class LiveActivity extends AppCompatActivity {
             picture.addView(lower, new FrameLayout.LayoutParams(-1, band, Gravity.BOTTOM));
             shown.add(back);
         }
-        if (edges) {
+        {
             if (!upRows) {
             LinearLayout left = column();
             left.addView(prev, weighted(1));
@@ -282,49 +267,6 @@ public class LiveActivity extends AppCompatActivity {
             if (upRows) sl.bottomMargin = band + dp(12);
             picture.addView(songPanel, sl);
             root = picture;
-        } else {
-            LinearLayout col = column();
-            if (!paged || page == 0) {
-                col.addView(helmetPad, weighted(3));
-                col.addView(phonePad, weighted(2));
-            }
-            if (!paged || page == 1) {
-                col.addView(songView, new LinearLayout.LayoutParams(-1, -2));
-                LinearLayout row = new LinearLayout(this);
-                row.addView(prev, new LinearLayout.LayoutParams(0, -1, 1));
-                row.addView(play, new LinearLayout.LayoutParams(0, -1, 1.4f));
-                row.addView(next, new LinearLayout.LayoutParams(0, -1, 1));
-                for (View v : new View[] { prev, play, next }) ((LinearLayout.LayoutParams) v.getLayoutParams()).setMargins(dp(4), 0, dp(4), 0);
-                col.addView(row, weighted(paged ? 3 : 2));
-            }
-            if (paged && page == 1) col.addView(helmetPad, weighted(1.3f));
-            View panel = col;
-            if (paged) {
-                TextView dots = new TextView(this);
-                dots.setText(page == 0 ? "Photos  ·  swipe for music" : "Music  ·  swipe for photos");
-                dots.setTextColor(TEXT_2);
-                dots.setTextSize(13);
-                dots.setGravity(Gravity.CENTER);
-                col.addView(dots, new LinearLayout.LayoutParams(-1, dp(24)));
-                Swipe pages = new Swipe(this, dir -> {
-                    page = page == 0 ? 1 : 0;
-                    setContentView(layout());
-                });
-                pages.addView(col, new FrameLayout.LayoutParams(-1, -1));
-                panel = pages;
-            }
-            LinearLayout box = new LinearLayout(this);
-            box.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-            box.setBackgroundColor(0xFF0F0F10);
-            box.setFitsSystemWindows(!wide); // upright, clear of the status bar area and camera hole
-            if (wide) {
-                box.addView(picture, new LinearLayout.LayoutParams(0, -1, 1));
-                box.addView(panel, new LinearLayout.LayoutParams(paged && page == 1 ? w * 45 / 100 : dp(260), -1));
-            } else {
-                box.addView(picture, new LinearLayout.LayoutParams(-1, (paged && page == 1 ? w * 2 / 3 : w) * 9 / 16));
-                box.addView(panel, new LinearLayout.LayoutParams(-1, 0, 1));
-            }
-            root = box;
         }
 
         // On the picture: thumbnail of the last photo, status, reports and lens.
@@ -352,25 +294,15 @@ public class LiveActivity extends AppCompatActivity {
         FrameLayout.LayoutParams sp = framed(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, dp(16));
         sp.leftMargin = sp.rightMargin = upRows ? dp(12) : strip + dp(12);
         if (upRows) sp.topMargin = top + band + dp(12);
-        if (!edges) {
-            sp.topMargin = dp(12);
-            sp.leftMargin = sp.rightMargin = dp(80); // between the round buttons
-        }
         picture.addView(status, sp);
         show(said.toString());
 
         lensBtn = round(R.drawable.ic_switch_camera, "Switch lens", v -> nextLens());
         lensBtn.setEnabled(cam != null && lens >= 0);
-        if (edges) {
-            // Reports is a pad under Phone (above); the lens is a swipe (lensBtn stays, hidden, as the
-            // "switch under way" flag).
-            lensBtn.setVisibility(View.GONE);
-            picture.addView(lensBtn, framed(0, 0, Gravity.TOP, 0));
-        } else {
-            View reports = round(R.drawable.ic_menu, "Reports: sightings, spots and settings", v -> finish());
-            picture.addView(reports, framed(dp(56), dp(56), Gravity.TOP | Gravity.START, dp(12)));
-            picture.addView(lensBtn, framed(dp(56), dp(56), Gravity.TOP | Gravity.END, dp(12)));
-        }
+        // Reports is a pad under Phone (above); the lens is a swipe (lensBtn stays, hidden, as the
+        // "switch under way" flag).
+        lensBtn.setVisibility(View.GONE);
+        picture.addView(lensBtn, framed(0, 0, Gravity.TOP, 0));
         showTrack();
         return root;
     }
@@ -402,15 +334,19 @@ public class LiveActivity extends AppCompatActivity {
 
     // Runs a pad's action, and marks the pad with the white stroke for a moment.
     private void fire(View pad) {
+        fire(pad, (Runnable) pad.getTag());
+    }
+
+    private void fire(View pad, Runnable action) {
         if (!pad.isEnabled()) return;
         pad.setForeground(rounded(0, dp(12), 0xFFFFFFFF, dp(3)));
         main.postDelayed(() -> pad.setForeground(null), 600);
-        if (hidden && edgesMode) { // hide mode: the pad shows for a moment, then fades again
+        if (hidden) { // hide mode: the pad shows for a moment, then fades again
             pad.animate().cancel();
             pad.setAlpha(1);
             pad.animate().alpha(0).setStartDelay(600).setDuration(300).start();
         }
-        ((Runnable) pad.getTag()).run();
+        action.run();
     }
 
     // Edges layout: a tap anywhere on the picture fires the nearest pad.
@@ -463,105 +399,218 @@ public class LiveActivity extends AppCompatActivity {
         return out;
     }
 
-    private void openChooser(boolean byHolding) {
-        closeChooser();
-        List<Float> zs = zoomChoices();
-        if (phoneCam == null || zs.size() < 2) {
-            brief("Phone camera has one lens only");
+    // --- The phone camera full screen, as in WhatsApp: the viewfinder, a round shutter, zoom choices,
+    // pinch to zoom, tap to focus, the other camera, and the last photo in the corner. It stays open
+    // for more photos; the cross, Back, or the system back gesture returns to the live view. The
+    // volume keys take a photo too. ---
+
+    private FrameLayout camView;
+    private androidx.camera.view.PreviewView viewfinder;
+    private android.widget.ImageView camThumb;
+    private LinearLayout zoomRow;
+    private View camFlash;
+    private boolean cameraOpen, front;
+
+    private void openCamera() {
+        if (phone == null) {
+            say("Phone camera not available");
             return;
         }
-        buzz(20);
-        chooser = new LinearLayout(this);
-        chooser.setOrientation(LinearLayout.VERTICAL);
-        for (int i = zs.size() - 1; i >= 0; i--) { // largest at the top
-            float z = zs.get(i);
+        cameraOpen = true;
+        backToLive.setEnabled(true);
+        showCamera();
+    }
+
+    private void closeCamera() {
+        cameraOpen = false;
+        backToLive.setEnabled(false);
+        if (camView != null) ((ViewGroup) camView.getParent()).removeView(camView);
+        camView = null;
+        viewfinder = null;
+        camThumb = null;
+        zoomRow = null;
+        if (front) {
+            front = false;
+            bindPhone(); // the instant photo (holding the pad) is always the back camera
+        } else {
+            if (preview != null) preview.setSurfaceProvider(ContextCompat.getMainExecutor(this), unseen);
+            if (phoneCam != null) phoneCam.getCameraControl().setZoomRatio(phoneZoom()); // after a pinch
+        }
+    }
+
+    private final androidx.activity.OnBackPressedCallback backToLive = new androidx.activity.OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            closeCamera();
+        }
+    };
+
+    @Override
+    public boolean onKeyDown(int code, KeyEvent e) {
+        if (cameraOpen && (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            if (e.getRepeatCount() == 0) phonePhoto();
+            return true;
+        }
+        return super.onKeyDown(code, e);
+    }
+
+    // Builds the camera screen over the live view (again after turning the phone).
+    private void showCamera() {
+        boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        FrameLayout content = findViewById(android.R.id.content);
+        camView = new FrameLayout(this);
+        camView.setBackgroundColor(Color.BLACK);
+        camView.setClickable(true); // nothing reaches the live view's pads underneath
+        viewfinder = new androidx.camera.view.PreviewView(this);
+        viewfinder.setScaleType(androidx.camera.view.PreviewView.ScaleType.FIT_CENTER); // the whole photo, nothing cut off
+        camView.addView(viewfinder, new FrameLayout.LayoutParams(-1, -1));
+        android.view.ScaleGestureDetector pinch = new android.view.ScaleGestureDetector(this, new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override
+            public boolean onScale(@NonNull android.view.ScaleGestureDetector d) {
+                androidx.camera.core.ZoomState zs = phoneCam != null ? phoneCam.getCameraInfo().getZoomState().getValue() : null;
+                if (zs == null) return false;
+                float z = Math.max(zs.getMinZoomRatio(), Math.min(zs.getMaxZoomRatio(), zs.getZoomRatio() * d.getScaleFactor()));
+                phoneCam.getCameraControl().setZoomRatio(z);
+                markZoom(-1);
+                return true;
+            }
+        });
+        viewfinder.setOnTouchListener((v, e) -> {
+            pinch.onTouchEvent(e);
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && !pinch.isInProgress() && e.getPointerCount() == 1 && phoneCam != null) {
+                // Tap to focus and set the exposure there.
+                androidx.camera.core.MeteringPoint at = viewfinder.getMeteringPointFactory().createPoint(e.getX(), e.getY());
+                phoneCam.getCameraControl().startFocusAndMetering(new androidx.camera.core.FocusMeteringAction.Builder(at).build());
+                focusRing(e.getX(), e.getY());
+            }
+            return true;
+        });
+        camFlash = new View(this);
+        camFlash.setBackgroundColor(Color.WHITE);
+        camFlash.setAlpha(0);
+        camView.addView(camFlash, new FrameLayout.LayoutParams(-1, -1));
+
+        int top = wide ? dp(16) : topInset() + dp(8);
+        View close = round(R.drawable.ic_x, "Back to the live view", v -> closeCamera());
+        FrameLayout.LayoutParams cl = framed(dp(56), dp(56), Gravity.TOP | Gravity.START, dp(16));
+        cl.topMargin = top;
+        camView.addView(close, cl);
+
+        // The shutter: a white ring around a white disc, as in WhatsApp.
+        View shutter = new View(this);
+        android.graphics.drawable.GradientDrawable ring = new android.graphics.drawable.GradientDrawable();
+        ring.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        ring.setColor(0x33FFFFFF);
+        ring.setStroke(dp(5), Color.WHITE);
+        shutter.setBackground(ring);
+        shutter.setContentDescription("Take a photo");
+        shutter.setOnClickListener(v -> {
+            v.animate().scaleX(0.85f).scaleY(0.85f).setDuration(80).withEndAction(() -> v.animate().scaleX(1).scaleY(1).setDuration(120).start()).start();
+            phonePhoto();
+        });
+        View flip = round(R.drawable.ic_switch_camera, "Other camera", v -> {
+            front = !front;
+            bindPhone();
+        });
+        camThumb = new android.widget.ImageView(this);
+        camThumb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        camThumb.setClipToOutline(true);
+        camThumb.setBackground(rounded(0xFF19191B, dp(12), 0xFFFFFFFF, dp(2)));
+        camThumb.setVisibility(View.GONE);
+        zoomRow = new LinearLayout(this);
+        zoomRow.setGravity(Gravity.CENTER);
+        if (wide) {
+            // Sideways: the shutter at the right, centred; the zoom choices in a column beside it.
+            zoomRow.setOrientation(LinearLayout.VERTICAL);
+            int side = dp(40);
+            camView.addView(shutter, framed(dp(80), dp(80), Gravity.END | Gravity.CENTER_VERTICAL, side));
+            FrameLayout.LayoutParams zl = new FrameLayout.LayoutParams(-2, -2, Gravity.END | Gravity.CENTER_VERTICAL);
+            zl.rightMargin = side + dp(80) + dp(16);
+            camView.addView(zoomRow, zl);
+            camView.addView(flip, framed(dp(56), dp(56), Gravity.END | Gravity.TOP, side));
+            camView.addView(camThumb, framed(dp(56), dp(56), Gravity.END | Gravity.BOTTOM, side));
+        } else {
+            // Upright: the shutter at the bottom, centred; the zoom choices in a row above it; the last
+            // photo at the left, the other camera at the right.
+            int bottom = dp(40);
+            camView.addView(shutter, framed(dp(80), dp(80), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, bottom));
+            FrameLayout.LayoutParams zl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            zl.bottomMargin = bottom + dp(80) + dp(16);
+            camView.addView(zoomRow, zl);
+            FrameLayout.LayoutParams fl = framed(dp(56), dp(56), Gravity.BOTTOM | Gravity.END, dp(40));
+            fl.bottomMargin = bottom + dp(12);
+            camView.addView(flip, fl);
+            FrameLayout.LayoutParams tl = framed(dp(56), dp(56), Gravity.BOTTOM | Gravity.START, dp(40));
+            tl.bottomMargin = bottom + dp(12);
+            camView.addView(camThumb, tl);
+        }
+        content.addView(camView, new FrameLayout.LayoutParams(-1, -1));
+        if (preview != null) preview.setSurfaceProvider(viewfinder.getSurfaceProvider());
+        fillZoomRow();
+    }
+
+    // The zoom choices for the camera in use (0.5x, 1x, 2x, 5x as far as it goes).
+    private void fillZoomRow() {
+        if (zoomRow == null) return;
+        zoomRow.removeAllViews();
+        List<Float> zs = zoomChoices();
+        if (zs.size() < 2) return;
+        boolean column = zoomRow.getOrientation() == LinearLayout.VERTICAL;
+        for (int i = 0; i < zs.size(); i++) {
+            float z = column ? zs.get(zs.size() - 1 - i) : zs.get(i); // sideways the largest at the top
             TextView t = new TextView(this);
             t.setText(zoomText(z));
             t.setTag(z);
             t.setTextColor(TEXT);
-            t.setTextSize(16);
+            t.setTextSize(14);
             t.setGravity(Gravity.CENTER);
-            t.setBackground(chip(z == phoneZoom(), false));
             t.setOnClickListener(v -> pickZoom((Float) v.getTag()));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(56), dp(56));
-            lp.setMargins(0, dp(4), 0, dp(4));
-            chooser.addView(t, lp);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), dp(48));
+            lp.setMargins(dp(6), dp(6), dp(6), dp(6));
+            zoomRow.addView(t, lp);
         }
-        int[] at = new int[2], origin = new int[2];
-        View root = (View) status.getParent();
-        root.getLocationOnScreen(origin);
-        phonePad.getLocationOnScreen(at);
-        FrameLayout.LayoutParams lp;
-        if (rowsMode) { // pads in rows: the choices in a row above the Phone pad, smallest at the left
-            chooser.setOrientation(LinearLayout.HORIZONTAL);
-            List<View> chips = new ArrayList<>();
-            for (int i = chooser.getChildCount() - 1; i >= 0; i--) chips.add(chooser.getChildAt(i));
-            chooser.removeAllViews();
-            for (View c : chips) {
-                LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(dp(56), dp(56));
-                cl.setMargins(dp(4), 0, dp(4), 0);
-                chooser.addView(c, cl);
-            }
-            lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-            lp.bottomMargin = root.getHeight() - (at[1] - origin[1]) + dp(12);
-        } else {
-            lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
-            lp.rightMargin = root.getWidth() - (at[0] - origin[0]) + dp(12);
-            lp.bottomMargin = Math.max(dp(8), root.getHeight() - (at[1] - origin[1]) - phonePad.getHeight());
-        }
-        ((FrameLayout) root).addView(chooser, lp);
-        main.removeCallbacks(closeLater);
-        main.postDelayed(closeLater, byHolding ? 8000 : 4000);
+        markZoom(front ? 1f : phoneZoom());
     }
 
-    private android.graphics.drawable.GradientDrawable chip(boolean chosen, boolean pointed) {
-        android.graphics.drawable.GradientDrawable d = rounded(pointed ? 0xE6232325 : 0x99141415, dp(28), chosen ? 0xFFFFFFFF : HAIRLINE, chosen ? dp(2) : dp(1));
+    // Rings the zoom choice in use (none after a pinch: -1).
+    private void markZoom(float z) {
+        if (zoomRow == null) return;
+        for (int i = 0; i < zoomRow.getChildCount(); i++) {
+            View c = zoomRow.getChildAt(i);
+            c.setBackground(chip((Float) c.getTag() == z));
+        }
+    }
+
+    private android.graphics.drawable.GradientDrawable chip(boolean chosen) {
+        android.graphics.drawable.GradientDrawable d = rounded(chosen ? 0xCC232325 : 0x99141415, dp(24), chosen ? 0xFFFFFFFF : HAIRLINE, chosen ? dp(2) : dp(1));
         d.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         return d;
     }
 
-    private TextView pointed;
-    private final Runnable closeLater = this::closeChooser;
-
-    // While the finger is still down after the hold: the choice under it lights up.
-    private void pointChooser(float rawX, float rawY) {
-        if (chooser == null) return;
-        TextView hit = null;
-        int[] at = new int[2];
-        for (int i = 0; i < chooser.getChildCount(); i++) {
-            TextView t = (TextView) chooser.getChildAt(i);
-            t.getLocationOnScreen(at);
-            boolean row = chooser.getOrientation() == LinearLayout.HORIZONTAL; // forgiving across the line of choices
-            int sx = row ? 0 : dp(24), sy = row ? dp(24) : 0;
-            if (rawX >= at[0] - sx && rawX <= at[0] + t.getWidth() + sx && rawY >= at[1] - sy && rawY <= at[1] + t.getHeight() + sy) hit = t;
-        }
-        if (hit == pointed) return;
-        if (pointed != null) pointed.setBackground(chip((Float) pointed.getTag() == phoneZoom(), false));
-        pointed = hit;
-        if (hit != null) {
-            hit.setBackground(chip((Float) hit.getTag() == phoneZoom(), true));
-            buzz(10);
-        }
-    }
-
-    // The finger is lifted after the hold: take the choice under it, or leave the choices open to tap.
-    private void pickPointed() {
-        if (pointed != null) pickZoom((Float) pointed.getTag());
-    }
-
+    // The back camera's zoom is kept (pref phoneZoom) and also used by the instant photo.
     private void pickZoom(float z) {
-        getSharedPreferences("live", MODE_PRIVATE).edit().putFloat("phoneZoom", z).apply();
         if (phoneCam != null) phoneCam.getCameraControl().setZoomRatio(z);
-        ((TextView) ((LinearLayout) phonePad).getChildAt(1)).setText(phoneLabel());
-        brief("Phone camera " + zoomText(z));
-        closeChooser();
+        markZoom(z);
+        if (front) return;
+        getSharedPreferences("live", MODE_PRIVATE).edit().putFloat("phoneZoom", z).apply();
+        if (phonePad != null) ((TextView) ((LinearLayout) phonePad).getChildAt(1)).setText(phoneLabel());
     }
 
-    private void closeChooser() {
-        pointed = null;
-        if (chooser == null) return;
-        ((ViewGroup) chooser.getParent()).removeView(chooser);
-        chooser = null;
+    private void focusRing(float x, float y) {
+        if (camView == null) return;
+        View r = new View(this);
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+        d.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        d.setStroke(dp(2), Color.WHITE);
+        r.setBackground(d);
+        int size = dp(64);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size);
+        lp.leftMargin = (int) x - size / 2;
+        lp.topMargin = (int) y - size / 2;
+        camView.addView(r, lp);
+        r.animate().alpha(0).setStartDelay(500).setDuration(300).withEndAction(() -> {
+            if (r.getParent() != null) ((ViewGroup) r.getParent()).removeView(r);
+        }).start();
     }
 
     private android.graphics.drawable.GradientDrawable rounded(int fill, int radius, int stroke) {
@@ -628,14 +677,14 @@ public class LiveActivity extends AppCompatActivity {
     // dragging, the jump happens on release), up or down changes the music volume one step per 32 dp.
     private final class Edges extends FrameLayout {
         private static final int NONE = 0, LENS = 1, SEEK = 2, VOLUME = 3, IGNORED = 4;
-        private static final int CHOOSE = 5;
+        private static final int HELD = 5;
         private final int slop;
         private float x0, y0;
         private int kind, steps;
         private final Runnable held = () -> {
             if (kind != NONE) return;
-            kind = CHOOSE;
-            openChooser(true);
+            kind = HELD; // holding the Phone pad: a photo at once, without the camera screen
+            fire(phonePad, LiveActivity.this::phonePhoto);
         };
 
         Edges(Context ctx) {
@@ -652,7 +701,6 @@ public class LiveActivity extends AppCompatActivity {
         public boolean onTouchEvent(android.view.MotionEvent e) {
             watch(e);
             if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && kind == NONE) {
-                closeChooser();
                 float fx = e.getX() / getWidth(), fy = e.getY() / getHeight();
                 if (fx > 0.3f && fx < 0.7f && fy > 0.25f && fy < 0.75f) toggleHidden();
                 else tapNearest(e.getX(), e.getY());
@@ -672,10 +720,7 @@ public class LiveActivity extends AppCompatActivity {
                     if (nearest(x0, y0) == phonePad) postDelayed(held, 450);
                     return false;
                 case android.view.MotionEvent.ACTION_MOVE:
-                    if (kind == CHOOSE) {
-                        pointChooser(e.getRawX(), e.getRawY());
-                        return true;
-                    }
+                    if (kind == HELD) return true;
                     if (kind == NONE) {
                         if (Math.abs(dx) > slop && Math.abs(dx) > 1.5f * Math.abs(dy)) {
                             if (y0 < getHeight() / 2f) {
@@ -695,7 +740,6 @@ public class LiveActivity extends AppCompatActivity {
                 case android.view.MotionEvent.ACTION_UP:
                     removeCallbacks(held);
                     if (kind == SEEK) seekEnd();
-                    if (kind == CHOOSE) pickPointed();
                     return kind != NONE;
                 default:
                     removeCallbacks(held);
@@ -799,54 +843,6 @@ public class LiveActivity extends AppCompatActivity {
 
     private String lasting; // the warning on show before a brief note, put back after it
     private final Runnable afterBrief = () -> show(lasting != null ? lasting : "Live");
-
-    // Passes taps to its children, but takes a sideways swipe for itself.
-    private static final class Swipe extends FrameLayout {
-        interface OnSwipe {
-            void swiped(int direction);
-        }
-
-        private final OnSwipe onSwipe;
-        private final int slop;
-        private float x0, y0;
-        private boolean taken;
-
-        Swipe(Context ctx, OnSwipe onSwipe) {
-            super(ctx);
-            this.onSwipe = onSwipe;
-            slop = android.view.ViewConfiguration.get(ctx).getScaledTouchSlop() * 4;
-        }
-
-        @Override
-        public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
-            return watch(e);
-        }
-
-        @Override
-        public boolean onTouchEvent(android.view.MotionEvent e) {
-            watch(e);
-            return true;
-        }
-
-        private boolean watch(android.view.MotionEvent e) {
-            switch (e.getActionMasked()) {
-                case android.view.MotionEvent.ACTION_DOWN:
-                    x0 = e.getX();
-                    y0 = e.getY();
-                    taken = false;
-                    return false;
-                case android.view.MotionEvent.ACTION_MOVE:
-                    float dx = e.getX() - x0, dy = e.getY() - y0;
-                    if (!taken && Math.abs(dx) > slop && Math.abs(dx) > 2 * Math.abs(dy)) {
-                        taken = true;
-                        onSwipe.swiped(dx > 0 ? 1 : -1);
-                    }
-                    return taken;
-                default:
-                    return taken;
-            }
-        }
-    }
 
     // Previous, play/pause, next for whatever is playing (Spotify or any other player), with its
     // song above. With notification access (MediaListener) the app sees the player's session: the
@@ -961,7 +957,7 @@ public class LiveActivity extends AppCompatActivity {
             if (songPanel != null) songPanel.setVisibility(View.VISIBLE);
             return;
         }
-        if (edgesMode) {
+        {
             // Announce a new song, or music starting.
             android.media.MediaMetadata md = player != null ? player.getMetadata() : null;
             String t = md != null ? md.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) : null;
@@ -971,7 +967,7 @@ public class LiveActivity extends AppCompatActivity {
             wasPlaying = now;
             song.setVisibility(View.VISIBLE);
             if (news && now) announce(songSeconds * 1000L);
-        } else song.setVisibility(playing() ? View.VISIBLE : View.GONE); // the song shows only while it plays
+        }
         android.media.MediaMetadata m = player != null ? player.getMetadata() : null;
         String title = m != null ? m.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) : null;
         String artist = m != null ? m.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST) : null;
@@ -1036,6 +1032,7 @@ public class LiveActivity extends AppCompatActivity {
     public void onConfigurationChanged(@NonNull Configuration config) {
         super.onConfigurationChanged(config);
         setContentView(layout()); // the activity stays (and keeps the camera link); only the views change
+        if (cameraOpen) showCamera(); // the camera screen, built again for the new shape
     }
 
     // Which lens the camera shows: 3028 (DUAL_CAM, read back with 3014). 0 front only, 1 rear only,
@@ -1137,9 +1134,10 @@ public class LiveActivity extends AppCompatActivity {
     // A photo is taken: the picture flashes white.
     private void flashNow() {
         main.post(() -> {
-            if (flash == null) return;
-            flash.setAlpha(0.8f);
-            flash.animate().alpha(0).setDuration(350).start();
+            View f = camFlash != null ? camFlash : flash; // the camera screen, when open
+            if (f == null) return;
+            f.setAlpha(0.8f);
+            f.animate().alpha(0).setDuration(350).start();
         });
     }
 
@@ -1177,6 +1175,14 @@ public class LiveActivity extends AppCompatActivity {
             lp.height = tall ? dp(128) : dp(72);
             thumb.setLayoutParams(lp);
             thumb.setImageBitmap(b);
+            if (camThumb != null) { // the camera screen keeps the last photo in its corner
+                camThumb.setImageBitmap(b);
+                camThumb.setVisibility(View.VISIBLE);
+                camThumb.setScaleX(0.6f);
+                camThumb.setScaleY(0.6f);
+                camThumb.animate().scaleX(1).scaleY(1).setDuration(200).start();
+                return;
+            }
             thumb.setVisibility(View.VISIBLE);
             main.removeCallbacks(hideThumb);
             main.postDelayed(hideThumb, 4000);
@@ -1209,29 +1215,51 @@ public class LiveActivity extends AppCompatActivity {
         }
     }
 
+    private ProcessCameraProvider cameras;
+    private androidx.camera.core.Preview preview;
+
+    // An unseen preview keeps the camera running, so exposure and focus are ready when the pad is
+    // pressed (without one the photo came out black). The camera screen shows the same preview.
+    private final androidx.camera.core.Preview.SurfaceProvider unseen = request -> {
+        android.graphics.SurfaceTexture texture = new android.graphics.SurfaceTexture(0);
+        texture.setDefaultBufferSize(request.getResolution().getWidth(), request.getResolution().getHeight());
+        android.view.Surface surface = new android.view.Surface(texture);
+        request.provideSurface(surface, ContextCompat.getMainExecutor(this), r -> {
+            surface.release();
+            texture.release();
+        });
+    };
+
     private void startPhoneCamera() {
         var future = ProcessCameraProvider.getInstance(this);
         future.addListener(() -> {
             try {
-                phone = new ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build();
-                // An unseen preview keeps the camera running, so exposure and focus are ready when
-                // the button is pressed; without one the photo came out black.
-                androidx.camera.core.Preview unseen = new androidx.camera.core.Preview.Builder().build();
-                unseen.setSurfaceProvider(ContextCompat.getMainExecutor(this), request -> {
-                    android.graphics.SurfaceTexture texture = new android.graphics.SurfaceTexture(0);
-                    texture.setDefaultBufferSize(request.getResolution().getWidth(), request.getResolution().getHeight());
-                    android.view.Surface surface = new android.view.Surface(texture);
-                    request.provideSurface(surface, ContextCompat.getMainExecutor(this), r -> {
-                        surface.release();
-                        texture.release();
-                    });
-                });
-                phoneCam = future.get().bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, unseen, phone);
-                phoneCam.getCameraControl().setZoomRatio(phoneZoom());
+                cameras = future.get();
+                bindPhone();
             } catch (Exception e) {
                 phone = null;
             }
         }, ContextCompat.getMainExecutor(this));
+    }
+
+    // (Re)binds the back camera, or the front one while the camera screen asks for it.
+    private void bindPhone() {
+        if (cameras == null) return;
+        try {
+            cameras.unbindAll();
+            phone = new ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build();
+            preview = new androidx.camera.core.Preview.Builder().build();
+            if (viewfinder != null) preview.setSurfaceProvider(viewfinder.getSurfaceProvider());
+            else preview.setSurfaceProvider(ContextCompat.getMainExecutor(this), unseen);
+            phoneCam = cameras.bindToLifecycle(this, front ? CameraSelector.DEFAULT_FRONT_CAMERA : CameraSelector.DEFAULT_BACK_CAMERA, preview, phone);
+            phoneCam.getCameraControl().setZoomRatio(front ? 1f : phoneZoom());
+            fillZoomRow();
+        } catch (Exception e) {
+            if (front) { // no front camera: back to the back one
+                front = false;
+                bindPhone();
+            } else phone = null;
+        }
     }
 
     // The camera link is the app's (Dc1Link): the web app may hold it already.

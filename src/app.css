@@ -60,9 +60,12 @@ select {
 textarea {
   resize: vertical;
 }
+/* Under its label, as wide as its longest option but within the screen. */
 select {
   width: auto;
-  display: inline-block;
+  max-width: 100%;
+}
+.actions select {
   margin: 0;
 }
 button,
@@ -339,11 +342,13 @@ section.selecting {
   border-radius: var(--radius-sm);
 }
 
-/* Capture: built for one hand on the road. The shutter fills the space above the tabs. */
+/* Capture: the big button (live view in the app, the camera in a browser), then the ride's photos. */
 .capture {
   display: flex;
   flex-direction: column;
-  min-height: calc(100dvh - var(--nav-height) - 36px);
+}
+.capture .last {
+  margin-bottom: 8px;
 }
 .capture h1 {
   font-size: 1.1rem;
@@ -399,8 +404,7 @@ input.plate {
   cursor: pointer;
 }
 .shutter {
-  flex: 1;
-  min-height: 40vh;
+  min-height: 30vh;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -416,18 +420,12 @@ input.plate {
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
-/* Android app: the helmet live view is the main action; the phone shutter sits below it, quieter. */
+/* Android app: the live view (the phone camera is inside it). */
 .shutter.live {
   border: 0;
   font: inherit;
   font-size: 1.6rem;
   font-weight: 500;
-}
-.capture:has(.live) .shutter:not(.live) {
-  min-height: 20vh;
-  background: var(--color-surface);
-  color: var(--color-text);
-  border: 1px solid var(--color-border);
 }
 .shutter:active {
   filter: brightness(0.85);
@@ -440,10 +438,6 @@ input.plate {
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-.capture:has(.live) .shutter:not(.live) svg {
-  width: 40px;
-  height: 40px;
 }
 svg.icon {
   width: 20px;
@@ -525,9 +519,4 @@ button.link {
   font: inherit;
   color: var(--color-accent-ink);
   text-decoration: underline;
-}
-
-/* A drop-down is as wide as its longest option: keep it within the screen. */
-select {
-  max-width: 100%;
 }

@@ -10,10 +10,8 @@ interface InboxItem {
 }
 export interface LiveOptions {
   startInLive: boolean // open the live view when the app starts
-  // edges: picture on the whole screen, pads beside it; beside: a column of pads; pages: music on a second page
-  layout: 'edges' | 'beside' | 'pages'
-  upright: 'sides' | 'rows' // edges layout upright: pads at the sides (full height) or in rows at top and bottom
-  songSeconds: number // edges layout: how long the song name shows after a change; 0 never
+  upright: 'sides' | 'rows' // upright: pads at the sides (full height) or in rows at top and bottom
+  songSeconds: number // how long the song name shows after a change; 0 never
 }
 interface Dc1Plugin {
   openLive(): Promise<void>
