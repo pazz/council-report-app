@@ -64,7 +64,26 @@ public class ReportPlugin extends Plugin {
         call.resolve(o);
     }
 
-    /** to: addresses; subject; text; files: URIs from the web app. Opens the email app with all of it. */
+    /** The council's ward councillors (its ModernGov web service), as XML. Runs off the main thread. */
+    @PluginMethod
+    public void councillors(PluginCall call) {
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(
+                    "https://councillors.liverpool.gov.uk/mgWebService.asmx/GetCouncillorsByWard").openConnection();
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(30000);
+            if (c.getResponseCode() != 200) throw new java.io.IOException("the council answered " + c.getResponseCode());
+            try (java.io.InputStream in = c.getInputStream()) {
+                JSObject o = new JSObject();
+                o.put("xml", new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+                call.resolve(o);
+            }
+        } catch (Exception e) {
+            call.reject("Councillor list not fetched: " + e.getMessage());
+        }
+    }
+
+    /** to, cc: addresses; subject; text; files: URIs from the web app. Opens the email app with all of it. */
     @PluginMethod
     public void email(PluginCall call) {
         try {
@@ -77,6 +96,12 @@ public class ReportPlugin extends Plugin {
             Intent i = new Intent(uris.size() > 1 ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND);
             i.setType(uris.isEmpty() ? "text/plain" : "image/jpeg");
             i.putExtra(Intent.EXTRA_EMAIL, addresses);
+            JSArray cc = call.getArray("cc", new JSArray());
+            if (cc.length() > 0) {
+                String[] copies = new String[cc.length()];
+                for (int k = 0; k < cc.length(); k++) copies[k] = cc.getString(k);
+                i.putExtra(Intent.EXTRA_CC, copies);
+            }
             i.putExtra(Intent.EXTRA_SUBJECT, call.getString("subject", ""));
             i.putExtra(Intent.EXTRA_TEXT, call.getString("text", ""));
             if (uris.size() > 1) i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);

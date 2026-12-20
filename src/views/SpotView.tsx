@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../data/db'
 import { claimNearby, deleteSpot, markReported } from '../data/store'
-import { councillorsFor } from '../lib/councillors'
-import { draft, photoName } from '../lib/report'
+import { councillorsFor, sameWard } from '../lib/councillors'
+import { draft, photoName, signature } from '../lib/report'
 import { readPref } from '../lib/prefs'
 import { copy, shareFiles } from '../lib/share'
 import { isNative, Report as ReportApp } from '../lib/native'
@@ -156,8 +156,12 @@ export function SpotView({ id }: { id: string }) {
 function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting[]; all: Sighting[]; councillors: string[] }) {
   const name = readPref('name')
   const email = readPref('email')
+  const postcode = readPref('postcode')
+  const homeWard = readPref('homeWard')
+  // Signed with your postcode, saying so when you live in the councillors' own ward.
+  const local = sameWard(homeWard, spot.ward)
   // Edits are kept until the selection changes (the parent remounts this with a new key).
-  const [text, setText] = useState(() => draft(spot, batch, all, name || '[your name]', councillors))
+  const [text, setText] = useState(() => draft(spot, batch, all, signature(name, postcode, local), councillors))
   const [note, setNote] = useState('')
   const files = () => batch.map((s, i) => new File([s.photo], photoName(s, i), { type: s.photo.type }))
   const recipients =
@@ -165,6 +169,10 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
     councillorsFor(spot.ward)
       .map((c) => c.email)
       .join(', ')
+  // About a spot outside your ward, your own councillors get a copy (unless already addressed).
+  const mine = local ? [] : councillorsFor(homeWard).filter((c) => !recipients.includes(c.email))
+  const [copyMine, setCopyMine] = useState(true)
+  const cc = copyMine ? mine.map((c) => c.email) : []
   const done = (msg: string) => {
     setNote(msg)
     setTimeout(() => setNote(''), 2500)
@@ -192,7 +200,7 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
   const emailLetter = async () => {
     const { writeShared } = await import('../lib/nativeFiles')
     const to = recipients.split(/[,;\s]+/).filter(Boolean)
-    await ReportApp.email({ to, subject: text.subject, text: text.letter, files: await writeShared(files()) })
+    await ReportApp.email({ to, cc, subject: text.subject, text: text.letter, files: await writeShared(files()) })
   }
 
   return (
@@ -253,6 +261,12 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
         Letter
         <textarea rows={12} value={text.letter} onChange={(e) => setText({ ...text, letter: e.target.value })} />
       </label>
+      {mine.length > 0 && (
+        <label className="check">
+          <input type="checkbox" checked={copyMine} onChange={(e) => setCopyMine(e.target.checked)} />
+          Copy to your own councillors ({homeWard}): {mine.map((c) => c.name.replace(/^Councillor\s+/i, '')).join(', ')}
+        </label>
+      )}
       {isNative ? (
         <>
           <button type="button" className="primary" onClick={() => emailLetter().catch(fail)} disabled={!recipients}>
@@ -273,7 +287,7 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
             </button>
             <a
               className="button"
-              href={`mailto:${recipients}?subject=${encodeURIComponent(text.subject)}&body=${encodeURIComponent(text.letter)}`}
+              href={`mailto:${recipients}?${cc.length ? `cc=${cc.join(',')}&` : ''}subject=${encodeURIComponent(text.subject)}&body=${encodeURIComponent(text.letter)}`}
             >
               Email without photos
             </a>

@@ -56,3 +56,13 @@ export function currentPosition(): Promise<GeolocationPosition> {
     navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 20_000, maximumAge: 10_000 }),
   )
 }
+
+// The ward of a full postcode (postcodes.io), or '' if the postcode is unknown.
+export async function wardOf(postcode: string): Promise<string> {
+  const res = await fetch(`https://api.postcodes.io/postcodes/${encodeURIComponent(postcode.trim())}`, {
+    signal: AbortSignal.timeout(15_000),
+  })
+  if (res.status === 404) return ''
+  if (!res.ok) throw new Error(`api.postcodes.io answered ${res.status}`)
+  return (await res.json()).result?.admin_ward ?? ''
+}

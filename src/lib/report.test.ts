@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { draft, photoName } from './report'
+import { draft, photoName, signature } from './report'
 import type { Sighting, Spot } from '../types'
 
 const spot = { id: 'p', name: 'Smithdown', street: 'Smithdown Road', postcode: 'L15 3JL' } as Spot
@@ -28,4 +28,11 @@ test('draft mentions the running total when earlier sightings exist', () => {
 
 test('photoName is sortable and names the street', () => {
   expect(photoName(batch[0], 0)).toBe('2026-03-02_08-10_smithdown-road_1.jpg')
+})
+
+test('letters are signed with the postcode, saying so when it is in the ward', () => {
+  expect(signature('A Cyclist', 'L17 8XY', true)).toBe('A Cyclist\nL17 8XY, in your ward')
+  expect(signature('A Cyclist', 'L17 8XY', false)).toBe('A Cyclist\nL17 8XY')
+  expect(signature('A Cyclist', '', false)).toBe('A Cyclist')
+  expect(signature('', '', true)).toBe('[your name]')
 })

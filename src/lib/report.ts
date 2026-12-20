@@ -16,7 +16,12 @@ export interface Draft {
 }
 
 // Report text for a batch of sightings at one spot. `all` is every sighting there, reported or not.
-export function draft(spot: Spot, batch: Sighting[], all: Sighting[], reporter: string, councillors: string[]): Draft {
+// Under "Yours sincerely,": the name, then the postcode, saying so when it is in the councillors' ward.
+export const signature = (name: string, postcode: string, inTheirWard: boolean) =>
+  [name || '[your name]', postcode && (inTheirWard ? `${postcode}, in your ward` : postcode)].filter(Boolean).join('\n')
+
+// signature: the lines under "Yours sincerely," (name, and postcode if known).
+export function draft(spot: Spot, batch: Sighting[], all: Sighting[], signature: string, councillors: string[]): Draft {
   const times = batch.map((s) => new Date(s.takenAt)).sort((a, b) => +a - +b)
   const first = times[0]
   const last = times[times.length - 1]
@@ -79,7 +84,7 @@ export function draft(spot: Spot, batch: Sighting[], all: Sighting[], reporter: 
     `I am writing about a recurring parking problem in your ward.`,
     what,
     `${when} I have reported this to the council through its problem parking form. I would be grateful if you could ask for regular enforcement patrols at this location, or for camera enforcement of the cycle lane.`,
-    `Yours sincerely,\n${reporter}`,
+    `Yours sincerely,\n${signature}`,
   ].join('\n\n')
 
   return { what, when, subject, letter }

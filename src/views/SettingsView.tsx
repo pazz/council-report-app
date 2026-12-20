@@ -6,10 +6,28 @@ import { download } from '../lib/download'
 import { readPref, writePref } from '../lib/prefs'
 import { hasHelmetCamera } from '../lib/helmet'
 import { Dc1, isNative, type LiveOptions } from '../lib/native'
+import { wardOf } from '../lib/geo'
+import { councillorsFor, councillorsUpdated } from '../lib/councillors'
 
 export function SettingsView() {
   const [name, setName] = useState(readPref('name'))
   const [email, setEmail] = useState(readPref('email'))
+  const [postcode, setPostcode] = useState(readPref('postcode'))
+  const [homeWard, setHomeWard] = useState(readPref('homeWard'))
+  const [wardNote, setWardNote] = useState('')
+  // Your ward, from your postcode: letters about a spot in it say so, others copy in your own councillors.
+  const findWard = async () => {
+    const pc = postcode.trim().toUpperCase()
+    writePref('postcode', pc)
+    setPostcode(pc)
+    const ward = pc ? await wardOf(pc).catch(() => undefined) : ''
+    if (ward === undefined) return setWardNote('Could not look up the ward now; try again later.')
+    writePref('homeWard', ward)
+    setHomeWard(ward)
+    setWardNote(pc && !ward ? 'Postcode not found.' : '')
+  }
+  const mine = councillorsFor(homeWard)
+  const listDate = councillorsUpdated()
   const [status, setStatus] = useState('')
   const [live, setLive] = useState<LiveOptions>()
   useEffect(() => {
@@ -69,6 +87,16 @@ export function SettingsView() {
           onChange={(e) => (setEmail(e.target.value), writePref('email', e.target.value))}
         />
       </label>
+      <label>
+        Your postcode
+        <input value={postcode} autoComplete="postal-code" onChange={(e) => setPostcode(e.target.value)} onBlur={() => void findWard()} />
+      </label>
+      <p className="hint">
+        {wardNote ||
+          (homeWard
+            ? `Your ward: ${homeWard}${mine.length ? ` (${mine.map((c) => c.name.replace(/^Councillor\s+/i, '')).join(', ')})` : ''}. Letters are signed with your postcode; about a spot elsewhere, your own councillors get a copy.`
+            : 'Letters are signed with it, and your own councillors get a copy of letters about spots outside your ward.')}
+      </p>
 
       {live && (
         <>
@@ -139,9 +167,11 @@ export function SettingsView() {
 
       <h2>About</h2>
       <p className="hint">
-        Look-ups send only a position to OpenStreetMap (street) and postcodes.io (postcode and ward). Nothing is sent to the council or to
-        councillors until you do it yourself. Source:{' '}
-        <a href="https://github.com/pazz/council-report-app">github.com/pazz/council-report-app</a>
+        Look-ups send only a position to OpenStreetMap (street) and postcodes.io (postcode and ward), and your postcode to postcodes.io
+        (your ward). Nothing is sent to the council or to councillors until you do it yourself.{' '}
+        {isNative &&
+          `Ward councillors: ${listDate ? `from the council, ${new Date(listDate).toLocaleDateString('en-GB')}` : 'the list built into the app'}.`}{' '}
+        Source: <a href="https://github.com/pazz/council-report-app">github.com/pazz/council-report-app</a>
       </p>
     </section>
   )
