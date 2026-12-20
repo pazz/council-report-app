@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { distance, nearestSpot } from './geo'
+import { distance, nearestSpot, tidyPostcode } from './geo'
 import type { Spot } from '../types'
 
 const spot = (id: string, lat: number, lon: number, radius = 50) => ({ id, lat, lon, radius }) as Spot
@@ -19,4 +19,15 @@ test('later photos do not join a one-off report', () => {
   const at = { lat: 53.4, lon: -2.9, radius: 50 }
   expect(nearestSpot(53.4, -2.9, [{ ...at, id: 'x', kind: 'one-parking' } as Spot])).toBeUndefined()
   expect(nearestSpot(53.4, -2.9, [{ ...at, id: 'y', kind: 'damage' } as Spot])?.id).toBe('y')
+})
+
+test('postcodes get their space', () => {
+  expect(['l170ba', 'L17 0BA', ' L17  0ba ', 'L1 8JQ', 'CH415DF'].map(tidyPostcode)).toEqual([
+    'L17 0BA',
+    'L17 0BA',
+    'L17 0BA',
+    'L1 8JQ',
+    'CH41 5DF',
+  ])
+  expect(tidyPostcode('nonsense')).toBe('NONSENSE')
 })

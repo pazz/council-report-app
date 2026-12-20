@@ -6,7 +6,7 @@ import { download } from '../lib/download'
 import { readPref, writePref } from '../lib/prefs'
 import { hasHelmetCamera } from '../lib/helmet'
 import { Dc1, isNative, type LiveOptions } from '../lib/native'
-import { wardOf } from '../lib/geo'
+import { wardOf, tidyPostcode } from '../lib/geo'
 import { councillorsFor, councillorsUpdated } from '../lib/councillors'
 
 export function SettingsView() {
@@ -17,7 +17,7 @@ export function SettingsView() {
   const [wardNote, setWardNote] = useState('')
   // Your ward, from your postcode: letters about a spot in it say so, others copy in your own councillors.
   const findWard = async () => {
-    const pc = postcode.trim().toUpperCase()
+    const pc = tidyPostcode(postcode)
     writePref('postcode', pc)
     setPostcode(pc)
     const ward = pc ? await wardOf(pc).catch(() => undefined) : ''

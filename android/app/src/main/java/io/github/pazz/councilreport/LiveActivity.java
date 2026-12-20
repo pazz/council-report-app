@@ -1151,10 +1151,31 @@ public class LiveActivity extends AppCompatActivity {
     private void showThumb(File photo) {
         android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
         o.inSampleSize = 8;
-        android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeFile(photo.getPath(), o);
-        if (b == null) return;
+        android.graphics.Bitmap raw = android.graphics.BitmapFactory.decodeFile(photo.getPath(), o);
+        if (raw == null) return;
+        // Phone photos are stored sideways with a rotation tag; turn the copy as the tag says.
+        int turn = 0;
+        try {
+            switch (new android.media.ExifInterface(photo.getPath()).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+                case android.media.ExifInterface.ORIENTATION_ROTATE_90: turn = 90; break;
+                case android.media.ExifInterface.ORIENTATION_ROTATE_180: turn = 180; break;
+                case android.media.ExifInterface.ORIENTATION_ROTATE_270: turn = 270; break;
+                default: break;
+            }
+        } catch (IOException e) {
+            // no tag: as stored
+        }
+        android.graphics.Matrix m = new android.graphics.Matrix();
+        m.postRotate(turn);
+        android.graphics.Bitmap b = turn == 0 ? raw : android.graphics.Bitmap.createBitmap(raw, 0, 0, raw.getWidth(), raw.getHeight(), m, true);
         main.post(() -> {
             if (thumb == null) return;
+            // The frame takes the photo's shape: 128 dp on the long side.
+            ViewGroup.LayoutParams lp = thumb.getLayoutParams();
+            boolean tall = b.getHeight() > b.getWidth();
+            lp.width = tall ? dp(72) : dp(128);
+            lp.height = tall ? dp(128) : dp(72);
+            thumb.setLayoutParams(lp);
             thumb.setImageBitmap(b);
             thumb.setVisibility(View.VISIBLE);
             main.removeCallbacks(hideThumb);

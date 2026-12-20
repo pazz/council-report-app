@@ -69,3 +69,9 @@ export async function wardOf(postcode: string): Promise<string> {
   if (!res.ok) throw new Error(`api.postcodes.io answered ${res.status}`)
   return (await res.json()).result?.admin_ward ?? ''
 }
+
+// "l170ba" or "L17  0BA" as "L17 0BA": a UK postcode ends in a digit and two letters after the space.
+export const tidyPostcode = (pc: string) => {
+  const t = pc.replace(/\s+/g, '').toUpperCase()
+  return /^[A-Z0-9]{2,4}\d[A-Z]{2}$/.test(t) ? `${t.slice(0, -3)} ${t.slice(-3)}` : pc.trim().toUpperCase()
+}

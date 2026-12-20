@@ -1,5 +1,6 @@
 import type { Sighting, Spot } from '../types'
 import { kindOf } from './kinds'
+import { tidyPostcode } from './geo'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -19,7 +20,9 @@ export interface Draft {
 // Report text for a batch of sightings at one spot. `all` is every sighting there, reported or not.
 // Under "Yours sincerely,": the name, then the postcode, saying so when it is in the councillors' ward.
 export const signature = (name: string, postcode: string, inTheirWard: boolean) =>
-  [name || '[your name]', postcode && (inTheirWard ? `${postcode}, in your ward` : postcode)].filter(Boolean).join('\n')
+  [name || '[your name]', postcode && (inTheirWard ? `${tidyPostcode(postcode)}, in your ward` : tidyPostcode(postcode))]
+    .filter(Boolean)
+    .join('\n')
 
 // signature: the lines under "Yours sincerely," (name, and postcode if known).
 export function draft(spot: Spot, batch: Sighting[], all: Sighting[], signature: string, councillors: string[]): Draft {
