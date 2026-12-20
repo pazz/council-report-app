@@ -1,4 +1,5 @@
 import type { Sighting, Spot } from '../types'
+import { kindOf } from './kinds'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -45,19 +46,6 @@ export function draft(spot: Spot, batch: Sighting[], all: Sighting[], signature:
   const allTimes = all.map((s) => s.takenAt).sort()
   const earlier = all.length > batch.length
 
-  const what = [
-    `Vehicles are repeatedly parked in the marked cycle lane on ${where}, forcing cyclists out into the traffic.`,
-    days === 1
-      ? `On ${shortDate(first)} I photographed ${plural(batch.length, 'vehicle')} parked there.`
-      : `Between ${shortDate(first)} and ${shortDate(last)} I photographed ${plural(batch.length, 'vehicle')} parked there on ${days} different days.`,
-    repeats.length ? `Some vehicles are there again and again: ${repeats.map(([r, n]) => `${r} (${n} times)`).join(', ')}.` : '',
-    earlier ? `In total I have recorded ${all.length} such cases here since ${shortDate(new Date(allTimes[0]))}.` : '',
-    `The attached photographs show each occasion:`,
-  ]
-    .filter(Boolean)
-    .join(' ')
-    .concat('\n', lines.join('\n'))
-
   const byDay = new Map<number, number>()
   for (const t of times) byDay.set(t.getDay(), (byDay.get(t.getDay()) ?? 0) + 1)
   const dayList = [1, 2, 3, 4, 5, 6, 0]
@@ -66,7 +54,48 @@ export function draft(spot: Spot, batch: Sighting[], all: Sighting[], signature:
     .join(', ')
   const minutes = times.map((t) => t.getHours() * 60 + t.getMinutes()).sort((a, b) => a - b)
   const clock = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`
-  const when = `Seen on ${dayList}, between ${clock(minutes[0])} and ${clock(minutes[minutes.length - 1])}.`
+  const when =
+    kindOf(spot) === 'one-parking'
+      ? `${longDate(first)}, ${hhmm(first)}.`
+      : `Seen on ${dayList}, between ${clock(minutes[0])} and ${clock(minutes[minutes.length - 1])}.`
+
+  const at = `${longDate(first)} at ${hhmm(first)}`
+  const reg = plate(batch.find((s) => plate(s.reg))?.reg)
+  const vehicle = reg ? `a vehicle (${reg})` : 'a vehicle'
+  const photos = batch.length === 1 ? 'The attached photograph shows it' : 'The attached photographs show it'
+  const recorded = [
+    days === 1
+      ? `On ${shortDate(first)} I recorded ${plural(batch.length, 'occasion')}.`
+      : `Between ${shortDate(first)} and ${shortDate(last)} I recorded ${plural(batch.length, 'occasion')} on ${days} different days.`,
+    earlier ? `In total I have recorded ${all.length} such cases here since ${shortDate(new Date(allTimes[0]))}.` : '',
+    `The attached photographs show each occasion:`,
+  ]
+  const list = '\n' + lines.join('\n')
+  const kind = kindOf(spot)
+
+  // [In square brackets]: for the reporter to fill in or delete.
+  const what = {
+    'lane-parking':
+      [
+        `Vehicles are repeatedly parked in the marked cycle lane on ${where}, forcing cyclists out into the traffic.`,
+        days === 1
+          ? `On ${shortDate(first)} I photographed ${plural(batch.length, 'vehicle')} parked there.`
+          : `Between ${shortDate(first)} and ${shortDate(last)} I photographed ${plural(batch.length, 'vehicle')} parked there on ${days} different days.`,
+        repeats.length ? `Some vehicles are there again and again: ${repeats.map(([r, n]) => `${r} (${n} times)`).join(', ')}.` : '',
+        earlier ? `In total I have recorded ${all.length} such cases here since ${shortDate(new Date(allTimes[0]))}.` : '',
+        `The attached photographs show each occasion:`,
+      ]
+        .filter(Boolean)
+        .join(' ') + list,
+    speeding:
+      [`Vehicles regularly drive too fast on ${where}, which puts people cycling and walking there in danger.`, ...recorded]
+        .filter(Boolean)
+        .join(' ') + list,
+    'one-parking': `On ${at}, ${vehicle} was parked in the marked cycle lane on ${where}, forcing cyclists out into the traffic. ${photos}; my camera records the time on the image.`,
+    'one-driving': `On ${at}, on ${where}, the driver of ${vehicle} [was driving far too fast / overtook me dangerously close / describe what happened]. ${photos}; my helmet camera records the time on the image.`,
+    damage: `The cycle lane on ${where} is damaged: [describe it, for example a pothole about 5 cm deep and 30 cm wide]. People cycling have to swerve around it into the traffic. I photographed it on ${at}. ${photos}.`,
+    danger: `There is a danger on ${where}: [describe it, for example the traffic lights at the junction with ... are out]. I saw it on ${at}. ${photos}.`,
+  }[kind]
 
   const names = councillors
     .map((n) =>
@@ -76,14 +105,38 @@ export function draft(spot: Spot, batch: Sighting[], all: Sighting[], signature:
         .pop(),
     )
     .filter(Boolean)
-  const subject = `Repeated parking in the cycle lane on ${spot.street || spot.name}`
+  const subject = {
+    'lane-parking': `Repeated parking in the cycle lane on ${spot.street || spot.name}`,
+    speeding: `Speeding on ${spot.street || spot.name}`,
+    'one-parking': `Vehicle parked in the cycle lane on ${spot.street || spot.name}`,
+    'one-driving': `Dangerous driving on ${spot.street || spot.name}`,
+    damage: `Damaged cycle lane on ${spot.street || spot.name}`,
+    danger: `Danger on ${spot.street || spot.name}`,
+  }[kind]
+  const about = {
+    'lane-parking': 'a recurring parking problem in your ward',
+    speeding: 'a recurring speeding problem in your ward',
+    'one-parking': 'a vehicle parked in a cycle lane in your ward',
+    'one-driving': 'dangerous driving in your ward',
+    damage: 'a damaged cycle lane in your ward',
+    danger: 'a danger on the road in your ward',
+  }[kind]
+  const ask = {
+    'lane-parking': `${when} I have reported this to the council through its problem parking form. I would be grateful if you could ask for regular enforcement patrols at this location, or for camera enforcement of the cycle lane.`,
+    speeding: `${when} I would be grateful if you could ask for speed checks at this location and for measures that slow traffic down, such as traffic calming or a lower speed limit.`,
+    'one-parking': 'I have reported this to the council through its problem parking form.',
+    'one-driving': 'I have reported this to Merseyside Police.',
+    damage:
+      'I have reported it to the council. I would be grateful if you could make sure it is repaired soon: until then it is a danger to people cycling.',
+    danger: 'I have reported it to the council. I would be grateful if you could make sure it is put right quickly.',
+  }[kind]
   const letter = [
     names.length
       ? `Dear Councillor${names.length > 1 ? 's' : ''} ${names.join(', ').replace(/, ([^,]*)$/, ' and $1')},`
       : 'Dear Councillor,',
-    `I am writing about a recurring parking problem in your ward.`,
+    `I am writing about ${about}.`,
     what,
-    `${when} I have reported this to the council through its problem parking form. I would be grateful if you could ask for regular enforcement patrols at this location, or for camera enforcement of the cycle lane.`,
+    ask,
     `Yours sincerely,\n${signature}`,
   ].join('\n\n')
 

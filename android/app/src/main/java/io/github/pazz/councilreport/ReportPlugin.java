@@ -40,15 +40,21 @@ public class ReportPlugin extends Plugin {
         return out;
     }
 
-    /** fields: [[start of the form's label, value], ...]; files: URIs from the web app. Resolves {submitted}. */
+    /** url: the form (default the parking form); fields: [[start of the form's label, value], ...]; files: URIs from the web app; hint: the first line shown. Resolves {submitted}. */
     @PluginMethod
     public void councilForm(PluginCall call) {
         try {
             JSONArray fields = call.getArray("fields", new JSArray());
+            String url = call.getString("url", CouncilFormActivity.FORM);
+            // Only the council's and the police's own pages.
+            if (!url.startsWith("https://liverpool.gov.uk/") && !url.startsWith("https://www.merseyside.police.uk/"))
+                throw new JSONException("not a council or police page: " + url);
             ArrayList<String> paths = new ArrayList<>();
             for (File f : files(call)) paths.add(f.getAbsolutePath());
             Intent i = new Intent(getContext(), CouncilFormActivity.class);
             i.putExtra("fields", fields.toString());
+            i.putExtra("url", url);
+            i.putExtra("hint", call.getString("hint", ""));
             i.putStringArrayListExtra("files", paths);
             startActivityForResult(call, i, "formDone");
         } catch (JSONException e) {

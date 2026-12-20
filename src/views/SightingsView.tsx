@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../data/db'
 import { makeSpot, relocateUnplaced, setLocation } from '../data/store'
+import { KINDS, kindOf } from '../lib/kinds'
 import { Thumb } from '../components/Thumb'
 import { SightingSheet } from '../components/SightingSheet'
 import { MapPicker } from '../components/MapPicker'
@@ -45,7 +46,7 @@ export function SightingsView() {
               <a href={'#/spot/' + p.id} className="card">
                 <strong>{p.name}</strong>
                 <span>
-                  {mine.length} sighting{mine.length === 1 ? '' : 's'}, {open} unreported
+                  {KINDS[kindOf(p)].label} · {mine.length} sighting{mine.length === 1 ? '' : 's'}, {open} unreported
                 </span>
               </a>
             </li>

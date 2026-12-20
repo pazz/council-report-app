@@ -27,7 +27,7 @@ import java.util.ArrayList;
 import org.json.JSONArray;
 
 /**
- * Liverpool's "report problem parking" form, the council's own page, filled in here as the desktop
+ * A council or police form on its own page (by default Liverpool's "report problem parking"), filled in here as the desktop
  * tool did (report-parking): each value goes into the field whose label starts with the given text,
  * the photos into the file field. Never submits: the form has a reCAPTCHA, and the user checks it
  * and presses Submit. A page after that without the form, thanking, counts as sent.
@@ -48,6 +48,8 @@ public class CouncilFormActivity extends AppCompatActivity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         fields = getIntent().getStringExtra("fields");
+        String url = getIntent().getStringExtra("url");
+        String hint = getIntent().getStringExtra("hint");
         ArrayList<String> paths = getIntent().getStringArrayListExtra("files");
         if (paths != null) for (String p : paths) photos.add(new File(p));
         try {
@@ -73,7 +75,7 @@ public class CouncilFormActivity extends AppCompatActivity {
         note = new TextView(this);
         note.setTextColor(0xFF171717);
         note.setTextSize(15);
-        note.setText("Filling in the council form…");
+        note.setText(hint != null && !hint.isEmpty() ? hint : "Filling in the council form…");
         bar.addView(note, new LinearLayout.LayoutParams(0, -2, 1));
         Button close = new Button(this);
         close.setText("Close");
@@ -122,13 +124,14 @@ public class CouncilFormActivity extends AppCompatActivity {
                 else done();
             }
         });
-        web.loadUrl(FORM);
+        web.loadUrl(url != null ? url : FORM);
     }
 
     // Returns "none", "sent", or JSON {empty: labels of fields still empty, photos, first: true the
     // first time (then the page scrolls to the form)}.
-    private static final String FILL = "(function(F,P,first){"
+    private static final String FILL = "(function(F,P,first,H){"
             + "var r=document.querySelector('#ccc-reject-settings');if(r&&r.offsetParent)r.click();"
+            + "if(H){var h=document.querySelector('main h1')||document.querySelector('h1');if(h)h.scrollIntoView({block:'start'});}"
             + "var fi=document.querySelector('form input[type=file]');"
             + "if(!fi){var t=(document.body?document.body.innerText:'').slice(0,3000);return /thank|received|reference/i.test(t)?'sent':'none';}"
             + "var labels=[].slice.call(document.querySelectorAll('form label')),empty=[],top=null;"
@@ -142,9 +145,15 @@ public class CouncilFormActivity extends AppCompatActivity {
             + "if(first&&top)top.scrollIntoView({block:'start'});"
             + "return JSON.stringify({empty:empty,photos:fi.files.length});})";
 
+    private String headingAt;
+
     private void fill() {
         if (isFinishing()) return;
-        web.evaluateJavascript(FILL + "(" + fields + "," + photoArg + "," + !sawForm + ")", r -> {
+        // With nothing to fill in (a map, a menu), each new page opens at its heading, past the site's own header.
+        String url = web.getUrl();
+        boolean heading = fields.equals("[]") && url != null && !url.equals(headingAt);
+        if (heading) headingAt = url;
+        web.evaluateJavascript(FILL + "(" + fields + "," + photoArg + "," + !sawForm + "," + heading + ")", r -> {
             if (r == null || r.equals("null")) return;
             if (r.equals("\"sent\"")) {
                 if (sawForm) {
@@ -159,7 +168,9 @@ public class CouncilFormActivity extends AppCompatActivity {
                 sawForm = true;
                 JSONArray empty = o.getJSONArray("empty");
                 int n = o.getInt("photos");
-                StringBuilder t = new StringBuilder(n == 1 ? "Filled in, with the photo. " : "Filled in, with " + n + " photos. ");
+                boolean any = new JSONArray(fields).length() > 0;
+                StringBuilder t = new StringBuilder(any ? "Filled in" : "Photos attached: " + n + ". ");
+                if (any) t.append(n == 0 ? ". " : n == 1 ? ", with the photo. " : ", with " + n + " photos. ");
                 if (empty.length() > 0) {
                     t.append("Still to fill in: ");
                     for (int i = 0; i < empty.length(); i++) t.append(i > 0 ? ", " : "").append(empty.getString(i));

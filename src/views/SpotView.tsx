@@ -9,9 +9,8 @@ import { copy, shareFiles } from '../lib/share'
 import { isNative, Report as ReportApp } from '../lib/native'
 import { Thumb } from '../components/Thumb'
 import { SightingSheet } from '../components/SightingSheet'
-import type { Sighting, Spot } from '../types'
-
-export const COUNCIL_FORM = 'https://liverpool.gov.uk/contact-us/streets-and-roads/report-problem-parking/'
+import type { Sighting, Spot, SpotKind } from '../types'
+import { HIGHWAYS_PHONE, KINDS, MARKINGS_FORM, PARKING_FORM, POLICE_REPORT, POTHOLE_MAP, kindOf } from '../lib/kinds'
 
 export function SpotView({ id }: { id: string }) {
   const spot = useLiveQuery(() => db.spots.get(id).then((s) => s ?? null), [id])
@@ -42,6 +41,23 @@ export function SpotView({ id }: { id: string }) {
         {[...reports].map(([d, n]) => ` Reported ${n} on ${d}.`).join('')}
       </p>
       {spot.council && spot.council !== 'Liverpool' && <p className="warn">This spot is in {spot.council}, not Liverpool.</p>}
+      <label>
+        What is it?
+        <select
+          value={kindOf(spot)}
+          onChange={(e) => {
+            const kind = e.target.value as SpotKind
+            void update({ kind }).then(() => claimNearby({ ...spot, kind }))
+          }}
+        >
+          {(Object.keys(KINDS) as SpotKind[]).map((k) => (
+            <option key={k} value={k}>
+              {KINDS[k].label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {KINDS[kindOf(spot)].oneOff && <p className="hint">A single occasion: photos taken here later do not join it.</p>}
 
       {unreported.length === 0 ? (
         <p>Nothing new to report. New photos taken within {spot.radius} m join this spot by themselves.</p>
@@ -61,9 +77,14 @@ export function SpotView({ id }: { id: string }) {
       {batch.length > 0 && (
         <Report
           // Rebuilt (dropping hand edits) whenever anything the draft is made from changes.
-          key={[spot.name, spot.street, spot.postcode, sightings.length, ...batch.map((s) => `${s.id}/${s.reg ?? ''}/${s.takenAt}`)].join(
-            '|',
-          )}
+          key={[
+            spot.kind,
+            spot.name,
+            spot.street,
+            spot.postcode,
+            sightings.length,
+            ...batch.map((s) => `${s.id}/${s.reg ?? ''}/${s.takenAt}`),
+          ].join('|')}
           spot={spot}
           batch={batch}
           all={sightings}
@@ -182,6 +203,34 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
     how === 'saved' && done(`The ${batch.length} photos are in Downloads: attach them from there.`)
   const photos = batch.length === 1 ? 'the photo' : `the ${batch.length} photos`
   const markAll = () => markReported(batch.map((s) => s.id))
+  const kind = kindOf(spot)
+  const parking = kind === 'lane-parking' || kind === 'one-parking'
+
+  // In the app: a council or police page without fields the app knows (a map, several steps), with the
+  // description on the clipboard and the photos attached when the page asks for them.
+  const openPage = async (url: string, hint: string) => {
+    const { writeShared } = await import('../lib/nativeFiles')
+    await copy(text.what)
+    const { submitted } = await ReportApp.councilForm({ url, fields: [], files: await writeShared(files()), hint })
+    if (submitted && confirm(`Sent. Mark these ${batch.length} sightings as reported today?`)) await markAll()
+  }
+  // In the browser: the page in a new tab; the description to paste, the photos saved to attach.
+  const pageButton = (url: string, label: string, hint: string) =>
+    isNative ? (
+      <button type="button" className="primary" onClick={() => openPage(url, hint).catch(fail)}>
+        {label}
+      </button>
+    ) : (
+      <div className="row">
+        <a className="button primary" href={url} target="_blank" rel="noreferrer">
+          {label}
+        </a>
+        <CopyButton onDone={done} label="Description" value={text.what} />
+        <button type="button" onClick={() => shareFiles(files()).then(report, fail)}>
+          Save the photos
+        </button>
+      </div>
+    )
 
   // In the app: the council's form filled in on its own page, and the letter handed to the email app whole.
   const fillForm = async () => {
@@ -206,21 +255,77 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
   return (
     <div className="report">
       <label>
-        How and when restrictions are ignored
+        {parking ? 'How and when restrictions are ignored' : 'What happened'}
         <textarea rows={10} value={text.what} onChange={(e) => setText({ ...text, what: e.target.value })} />
       </label>
-      <label>
-        Times and days when it is worst
-        <textarea rows={2} value={text.when} onChange={(e) => setText({ ...text, when: e.target.value })} />
-      </label>
+      {/\[[^\]]*\]/.test(text.what) && <p className="warn">Fill in or delete the parts in [square brackets].</p>}
+      {parking && (
+        <label>
+          {kind === 'one-parking' ? 'When' : 'Times and days when it is worst'}
+          <textarea rows={2} value={text.when} onChange={(e) => setText({ ...text, when: e.target.value })} />
+        </label>
+      )}
 
-      <h3>Council form</h3>
-      {!(name && email) && (
+      {kind === 'one-driving' && (
+        <>
+          <h3>Merseyside Police</h3>
+          {pageButton(
+            POLICE_REPORT,
+            'Report it to the police',
+            'Choose to report a road traffic incident. The description is copied: paste it in. The photos are attached when the form asks for them.',
+          )}
+          <p className="hint">
+            The police want reports within 10 days, and prefer video from a minute or two before. Keep the helmet camera's recording of it.
+          </p>
+        </>
+      )}
+      {kind === 'damage' && (
+        <>
+          <h3>Council</h3>
+          {pageButton(
+            POTHOLE_MAP,
+            "Report it on the council's map",
+            'Pick the place on the map. The description is copied: paste it in. The photos are attached when the form asks for them.',
+          )}
+          <p className="hint">
+            The council repairs damage on cycle paths deeper than 2.5 cm (4 cm on roads). Worn paint instead?{' '}
+            {isNative ? (
+              <button
+                type="button"
+                className="link"
+                onClick={() => openPage(MARKINGS_FORM, 'The description is copied: paste it in.').catch(fail)}
+              >
+                Road markings form
+              </button>
+            ) : (
+              <a href={MARKINGS_FORM} target="_blank" rel="noreferrer">
+                Road markings form
+              </a>
+            )}
+            . If it is an immediate danger, call {HIGHWAYS_PHONE}.
+          </p>
+        </>
+      )}
+      {kind === 'danger' && (
+        <>
+          <h3>Phone the council</h3>
+          <a className="button primary" href={'tel:' + HIGHWAYS_PHONE.replace(/\s/g, '')}>
+            Call {HIGHWAYS_PHONE}
+          </a>
+          <p className="hint">
+            The council takes traffic light faults and road emergencies by phone only. Read out the description above, with the exact place.
+            If someone is in danger now, call 999.
+          </p>
+        </>
+      )}
+
+      {parking && <h3>Council form</h3>}
+      {parking && !(name && email) && (
         <p className="warn">
           Enter your name and email in <a href="#/settings">Settings</a> first.
         </p>
       )}
-      {isNative ? (
+      {!parking ? null : isNative ? (
         <>
           <button type="button" className="primary" onClick={() => fillForm().catch(fail)}>
             Fill in the council form
@@ -239,7 +344,7 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
             so the form can attach them.
           </li>
           <li>
-            <a href={COUNCIL_FORM} target="_blank" rel="noreferrer">
+            <a href={PARKING_FORM} target="_blank" rel="noreferrer">
               Open the council form
             </a>{' '}
             and paste each field:
@@ -256,43 +361,47 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
         </ol>
       )}
 
-      <h3>Email the ward councillors</h3>
-      <label>
-        Letter
-        <textarea rows={12} value={text.letter} onChange={(e) => setText({ ...text, letter: e.target.value })} />
-      </label>
-      {mine.length > 0 && (
-        <label className="check">
-          <input type="checkbox" checked={copyMine} onChange={(e) => setCopyMine(e.target.checked)} />
-          Copy to your own councillors ({homeWard}): {mine.map((c) => c.name.replace(/^Councillor\s+/i, '')).join(', ')}
-        </label>
-      )}
-      {isNative ? (
+      {KINDS[kind].letter && (
         <>
-          <button type="button" className="primary" onClick={() => emailLetter().catch(fail)} disabled={!recipients}>
-            Email the councillors
-          </button>
-          <p className="hint">Opens your email app (Thunderbird, Gmail…) with the addresses, subject, letter and {photos} in place.</p>
-        </>
-      ) : (
-        <>
-          <div className="row">
-            <CopyButton onDone={done} label="Addresses" value={recipients} />
-            <button
-              type="button"
-              className="primary"
-              onClick={() => shareFiles(files(), { title: text.subject, text: text.letter }).then(report, fail)}
-            >
-              Share letter with photos
-            </button>
-            <a
-              className="button"
-              href={`mailto:${recipients}?${cc.length ? `cc=${cc.join(',')}&` : ''}subject=${encodeURIComponent(text.subject)}&body=${encodeURIComponent(text.letter)}`}
-            >
-              Email without photos
-            </a>
-          </div>
-          <p className="hint">The share sheet cannot fill in the recipients: copy the addresses first and paste them into the email.</p>
+          <h3>Email the ward councillors</h3>
+          <label>
+            Letter
+            <textarea rows={12} value={text.letter} onChange={(e) => setText({ ...text, letter: e.target.value })} />
+          </label>
+          {mine.length > 0 && (
+            <label className="check">
+              <input type="checkbox" checked={copyMine} onChange={(e) => setCopyMine(e.target.checked)} />
+              Copy to your own councillors ({homeWard}): {mine.map((c) => c.name.replace(/^Councillor\s+/i, '')).join(', ')}
+            </label>
+          )}
+          {isNative ? (
+            <>
+              <button type="button" className="primary" onClick={() => emailLetter().catch(fail)} disabled={!recipients}>
+                Email the councillors
+              </button>
+              <p className="hint">Opens your email app (Thunderbird, Gmail…) with the addresses, subject, letter and {photos} in place.</p>
+            </>
+          ) : (
+            <>
+              <div className="row">
+                <CopyButton onDone={done} label="Addresses" value={recipients} />
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => shareFiles(files(), { title: text.subject, text: text.letter }).then(report, fail)}
+                >
+                  Share letter with photos
+                </button>
+                <a
+                  className="button"
+                  href={`mailto:${recipients}?${cc.length ? `cc=${cc.join(',')}&` : ''}subject=${encodeURIComponent(text.subject)}&body=${encodeURIComponent(text.letter)}`}
+                >
+                  Email without photos
+                </a>
+              </div>
+              <p className="hint">The share sheet cannot fill in the recipients: copy the addresses first and paste them into the email.</p>
+            </>
+          )}
         </>
       )}
 

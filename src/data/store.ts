@@ -1,6 +1,7 @@
 import { db } from './db'
 import { generateId } from '../lib/id'
 import { locate, nearestSpot } from '../lib/geo'
+import { isOneOff } from '../lib/kinds'
 import type { Sighting, Spot } from '../types'
 
 export async function addSighting(photo: Blob, takenAt: Date, lat?: number, lon?: number, note?: string, source?: string): Promise<string> {
@@ -75,8 +76,9 @@ export async function makeSpot(ids: string[]): Promise<string> {
   return spot.id
 }
 
-// Unassigned sightings inside the spot's radius join it.
+// Unassigned sightings inside the spot's radius join it (none join a one-off report).
 export async function claimNearby(spot: Spot): Promise<void> {
+  if (isOneOff(spot)) return
   await db.sightings
     .filter((s) => !s.spotId && s.lat !== undefined && nearestSpot(s.lat, s.lon!, [spot]) !== undefined)
     .modify({ spotId: spot.id })

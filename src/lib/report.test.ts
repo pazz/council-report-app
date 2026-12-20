@@ -36,3 +36,17 @@ test('letters are signed with the postcode, saying so when it is in the ward', (
   expect(signature('A Cyclist', '', false)).toBe('A Cyclist')
   expect(signature('', '', true)).toBe('[your name]')
 })
+
+test('each kind of spot has its own wording', () => {
+  const one = [s('1', '2026-03-02T08:10:00', 'ab12 cde')]
+  const d = (kind: Spot['kind'], b = one) => draft({ ...spot, kind }, b, b, 'A Cyclist', ['Councillor Jane Smith'])
+  expect(d('one-parking').what).toBe(
+    'On Monday 2 March 2026 at 08:10, a vehicle (AB12 CDE) was parked in the marked cycle lane on Smithdown Road (L15 3JL), forcing cyclists out into the traffic. The attached photograph shows it; my camera records the time on the image.',
+  )
+  expect(d('one-driving').what).toContain('the driver of a vehicle (AB12 CDE) [was driving far too fast')
+  expect(d('speeding', batch).what).toContain('Vehicles regularly drive too fast on Smithdown Road (L15 3JL)')
+  expect(d('speeding', batch).letter).toContain('speed checks')
+  expect(d('damage').subject).toBe('Damaged cycle lane on Smithdown Road')
+  expect(d('danger').letter).toContain('I am writing about a danger on the road in your ward.')
+  expect(draft(spot, one, one, 'X', []).subject).toBe('Repeated parking in the cycle lane on Smithdown Road') // no kind: cycle lane parking
+})

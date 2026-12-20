@@ -48,7 +48,8 @@ async function importAll(save: (photo: Blob, item: InboxItem) => Promise<unknown
 interface ReportPlugin {
   // The council's form, filled in inside the app: fields are [start of the form's label, value].
   // The user checks it and submits; submitted says whether the thank-you page came up.
-  councilForm(o: { fields: [string, string][]; files: string[] }): Promise<{ submitted: boolean }>
+  // url: another council or police page (default the parking form); hint: the first line shown above it.
+  councilForm(o: { url?: string; fields: [string, string][]; files: string[]; hint?: string }): Promise<{ submitted: boolean }>
   // The letter handed to an email app with recipients, subject, text and photos.
   email(o: { to: string[]; cc?: string[]; subject: string; text: string; files: string[] }): Promise<void>
   // The council's list of ward councillors (ModernGov XML), fetched natively: it allows no browser.
