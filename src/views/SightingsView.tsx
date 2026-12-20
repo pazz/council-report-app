@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../data/db'
 import { makeSpot, relocateUnplaced, setLocation } from '../data/store'
-import { KINDS, kindOf } from '../lib/kinds'
 import { Thumb } from '../components/Thumb'
 import { SightingSheet } from '../components/SightingSheet'
 import { MapPicker } from '../components/MapPicker'
@@ -13,6 +12,7 @@ import type { Sighting } from '../types'
 export function SightingsView() {
   const data = useLiveQuery(async () => ({
     spots: await db.spots.toArray(),
+    reports: await db.reports.toArray(),
     sightings: await db.sightings.orderBy('takenAt').reverse().toArray(),
   }))
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -22,7 +22,7 @@ export function SightingsView() {
   const [imported, setImported] = useState('')
   const unsaved = useUnsaved()
   if (!data) return null
-  const { spots, sightings } = data
+  const { spots, sightings, reports } = data
 
   const toggle = (id: string) => setSelected((old) => new Set(old.has(id) ? [...old].filter((x) => x !== id) : [...old, id]))
   const ids = [...selected]
@@ -56,7 +56,11 @@ export function SightingsView() {
               <a href={'#/spot/' + p.id} className="card">
                 <strong>{p.name}</strong>
                 <span>
-                  {KINDS[kindOf(p)].label} · {mine.length} sighting{mine.length === 1 ? '' : 's'}, {open} unreported
+                  {mine.length} photo{mine.length === 1 ? '' : 's'}, {open} unreported
+                  {(() => {
+                    const n = reports.filter((r) => r.spotId === p.id).length
+                    return n ? `, ${n} report${n === 1 ? '' : 's'}` : ''
+                  })()}
                 </span>
               </a>
             </li>

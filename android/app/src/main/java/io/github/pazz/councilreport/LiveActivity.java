@@ -434,7 +434,7 @@ public class LiveActivity extends AppCompatActivity {
             bindPhone(); // the instant photo (holding the pad) is always the back camera
         } else {
             if (preview != null) preview.setSurfaceProvider(ContextCompat.getMainExecutor(this), unseen);
-            if (phoneCam != null) phoneCam.getCameraControl().setZoomRatio(phoneZoom()); // after a pinch
+            setZoom(phoneZoom()); // after a pinch
         }
     }
 
@@ -587,9 +587,17 @@ public class LiveActivity extends AppCompatActivity {
         return d;
     }
 
+    // Within the camera's range: the Pixel 9 Pro's widest is 0.508, and asking for 0.5 fails silently.
+    private void setZoom(float z) {
+        if (phoneCam == null) return;
+        androidx.camera.core.ZoomState zs = phoneCam.getCameraInfo().getZoomState().getValue();
+        if (zs != null) z = Math.max(zs.getMinZoomRatio(), Math.min(zs.getMaxZoomRatio(), z));
+        phoneCam.getCameraControl().setZoomRatio(z);
+    }
+
     // The back camera's zoom is kept (pref phoneZoom) and also used by the instant photo.
     private void pickZoom(float z) {
-        if (phoneCam != null) phoneCam.getCameraControl().setZoomRatio(z);
+        setZoom(z);
         markZoom(z);
         if (front) return;
         getSharedPreferences("live", MODE_PRIVATE).edit().putFloat("phoneZoom", z).apply();
@@ -1252,7 +1260,7 @@ public class LiveActivity extends AppCompatActivity {
             if (viewfinder != null) preview.setSurfaceProvider(viewfinder.getSurfaceProvider());
             else preview.setSurfaceProvider(ContextCompat.getMainExecutor(this), unseen);
             phoneCam = cameras.bindToLifecycle(this, front ? CameraSelector.DEFAULT_FRONT_CAMERA : CameraSelector.DEFAULT_BACK_CAMERA, preview, phone);
-            phoneCam.getCameraControl().setZoomRatio(front ? 1f : phoneZoom());
+            setZoom(front ? 1f : phoneZoom());
             fillZoomRow();
         } catch (Exception e) {
             if (front) { // no front camera: back to the back one
@@ -1655,6 +1663,15 @@ public class LiveActivity extends AppCompatActivity {
         // Upright or sideways as the screen is now: the camera was set up for the screen as it was when
         // the live view opened, and turning the phone rebuilds the screen without restarting it.
         if (getDisplay() != null) phone.setTargetRotation(getDisplay().getRotation());
+        // From the camera screen: back to the live view, where the thumbnail shows the photo is kept. The
+        // back camera stays bound, so it closes at once; the front one is swapped back after saving.
+        boolean fromScreen = cameraOpen, wasFront = front;
+        if (fromScreen && !wasFront) main.postDelayed(() -> {
+            if (cameraOpen) closeCamera();
+        }, 250);
+        Runnable closeAfter = () -> runOnUiThread(() -> {
+            if (fromScreen && wasFront && cameraOpen) closeCamera();
+        });
         phone.takePicture(new ImageCapture.OutputFileOptions.Builder(f).build(), io, new ImageCapture.OnImageSavedCallback() {
             @Override
             public void onImageSaved(@NonNull ImageCapture.OutputFileResults r) {
@@ -1663,6 +1680,7 @@ public class LiveActivity extends AppCompatActivity {
                     note(f, at, pos, "phone");
                     say("Phone photo saved" + (pos == null ? " (no position)" : ""));
                     savedBuzz(pos != null);
+                    closeAfter.run();
                     showThumb(f);
                 } catch (IOException e) {
                     say("Phone photo failed: " + e.getMessage());
@@ -1671,6 +1689,7 @@ public class LiveActivity extends AppCompatActivity {
 
             @Override
             public void onError(@NonNull ImageCaptureException e) {
+                closeAfter.run();
                 say("Phone photo failed: " + e.getMessage());
             }
         });

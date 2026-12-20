@@ -1,5 +1,4 @@
 import type { Place, Spot } from '../types'
-import { isOneOff } from './kinds'
 
 export const LIVERPOOL: [number, number] = [53.4084, -2.9916]
 
@@ -11,13 +10,11 @@ export function distance(lat1: number, lon1: number, lat2: number, lon2: number)
   return Math.hypot(x, y) * 6_371_000
 }
 
-// The closest spot whose radius covers the point, if any. One-off reports (one vehicle, one driver)
-// take no later photos.
+// The closest spot whose radius covers the point, if any.
 export function nearestSpot(lat: number, lon: number, spots: Spot[]): Spot | undefined {
   let best: Spot | undefined
   let bestD = Infinity
   for (const s of spots) {
-    if (isOneOff(s)) continue
     const d = distance(lat, lon, s.lat, s.lon)
     if (d <= s.radius && d < bestD) [best, bestD] = [s, d]
   }

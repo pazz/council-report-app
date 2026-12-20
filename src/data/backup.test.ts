@@ -8,10 +8,15 @@ const sighting = (id: string, photo: Blob) =>
 const jpeg = (text: string) => new Blob([text], { type: 'image/jpeg' })
 
 test('backup round trip keeps every photo, one record per line', async () => {
-  const file = await serialiseBackup({ spots: [spot], sightings: [sighting('a', jpeg('first')), sighting('b', jpeg('second'))] })
-  expect((await file.text()).trim().split('\n')).toHaveLength(4)
+  const file = await serialiseBackup({
+    spots: [spot],
+    sightings: [sighting('a', jpeg('first')), sighting('b', jpeg('second'))],
+    reports: [{ id: 'r', spotId: spot.id, kind: 'parking', route: 'letter', sightingIds: ['a'], at: '2026-12-20T10:00:00Z' }],
+  })
+  expect((await file.text()).trim().split('\n')).toHaveLength(5)
   const back = await parseBackup(file)
   expect(back.spots).toEqual([spot])
+  expect(back.reports.map((r) => r.id)).toEqual(['r'])
   expect(back.sightings[1].reportedAt).toEqual(['2026-03-05'])
   expect(await back.sightings[1].photo.text()).toBe('second')
 })
@@ -30,6 +35,6 @@ test('version 1 backups (one JSON object) still restore', async () => {
 test('parseBackup rejects foreign or damaged files', async () => {
   await expect(parseBackup(new Blob(['{}']))).rejects.toThrow('not a backup')
   await expect(parseBackup(new Blob(['not json']))).rejects.toThrow('not a backup')
-  const orphan = await serialiseBackup({ spots: [], sightings: [sighting('a', jpeg('x'))] })
+  const orphan = await serialiseBackup({ spots: [], sightings: [sighting('a', jpeg('x'))], reports: [] })
   await expect(parseBackup(orphan)).rejects.toThrow('Sighting 1')
 })

@@ -503,6 +503,18 @@ label.check {
   gap: 12px;
   min-height: 48px;
 }
+/* Who is put at risk: two columns of tick boxes. */
+fieldset.risks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 12px;
+}
+fieldset.risks legend {
+  grid-column: 1 / -1;
+}
+.kinds button {
+  margin: 0 8px 8px 0;
+}
 label.check input {
   width: 24px;
   height: 24px;

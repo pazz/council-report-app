@@ -42,15 +42,20 @@ test('photos at one place become a spot and a batch report', async ({ page }) =>
   await page.getByRole('button', { name: 'Select all' }).click()
   await page.getByRole('button', { name: 'Make spot' }).click()
 
-  await expect(page.getByRole('heading', { name: 'Report 2 of 2 unreported' })).toBeVisible()
+  await page.getByRole('button', { name: 'Report 2 photos…' }).click()
+  await page.getByRole('button', { name: 'Parking in the cycle lane' }).click()
+  await page.getByLabel('People walking').check()
   await expect(page.getByLabel('How and when restrictions are ignored')).toHaveValue(/I photographed 2 vehicles parked there\./)
+  await expect(page.getByLabel('How and when restrictions are ignored')).toHaveValue(
+    /This puts people cycling and people walking at risk\./,
+  )
   await page.getByText('Spot details and councillors').click()
   await expect(page.getByLabel('Email the report to')).toHaveValue(/@liverpool\.gov\.uk/)
   await expect(page.getByLabel('Letter')).toHaveValue(/^Dear Councillor/)
 
   await page.getByRole('button', { name: 'Mark 2 as reported' }).click()
   await expect(page.getByText('Nothing new to report.')).toBeVisible()
-  await expect(page.getByText(/Reported 2 on \d{4}-\d\d-\d\d/)).toBeVisible()
+  await expect(page.getByText(/^\d\d\/\d\d\/\d{4}: Parking in the cycle lane, marked as reported \(2 photos\)$/)).toBeVisible()
 
   // A later photo at the same place joins the spot by itself.
   await page.getByRole('link', { name: 'Capture', exact: true }).click()

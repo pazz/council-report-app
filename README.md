@@ -14,19 +14,22 @@ The browser version that used to run on GitHub Pages is kept on the
    big pads for a helmet photo, a phone photo and the music player. Each photo gets
    the phone's GPS position and the time; photos taken with the camera's own remote
    come in by themselves.
-2. **Spots.** Photos are grouped by street. Select some and press _Make spot_, then
-   say what it is: parking or speeding that keeps happening, one parked vehicle,
-   one driver, damage to the cycle lane, or an unsafe layout. Later photos within a
-   recurring spot's radius join it by themselves.
-3. **Report.** A spot's page drafts the text for all unreported photos and opens
-   the right place for its type, inside the app:
+2. **Spots.** Photos are grouped by street. Select some and press _Make spot_.
+   A spot is just a place: later photos within its radius join it by themselves.
+3. **Report.** On a spot's page, choose photos and press _Report…_, then say what
+   it is: parking in the cycle lane, speeding, one driver, damage to the cycle
+   lane, or an unsafe layout. Tick who is put at risk (people cycling or walking,
+   wheelchair and pushchair users, children, bus passengers, other drivers). The
+   app drafts the text, for one occasion or a pattern, and opens the right place,
+   inside the app:
    - the council's problem parking form, filled in with the photos attached;
    - the council's pothole map or road markings form;
    - Merseyside Police's report pages;
    - a letter to the ward councillors, handed whole (addresses, text, photos) to
      the email app, with your own councillors copied in when the spot is elsewhere.
-4. **Mark reported.** The photos stay, marked with the date, so the next report
-   covers only new ones but can cite the total.
+4. **Kept.** Each report is kept with its kind and where it went. The photos stay,
+   marked with the date, so the next report covers new ones and can cite the
+   total and the earlier reports.
 
 Nothing is ever submitted automatically: you check each form and press Submit
 yourself.

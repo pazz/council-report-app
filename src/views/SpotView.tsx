@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../data/db'
-import { claimNearby, deleteSpot, markReported } from '../data/store'
+import { claimNearby, deleteSpot, recordReport } from '../data/store'
 import { councillorsFor, sameWard } from '../lib/councillors'
 import { draft, photoName, signature } from '../lib/report'
 import { readPref } from '../lib/prefs'
@@ -9,25 +9,63 @@ import { copy, shareFiles } from '../lib/share'
 import { isNative, Report as ReportApp } from '../lib/native'
 import { Thumb } from '../components/Thumb'
 import { SightingSheet } from '../components/SightingSheet'
-import type { Sighting, Spot, SpotKind } from '../types'
-import { HIGHWAYS_PHONE, KINDS, MARKINGS_FORM, PARKING_FORM, POLICE_REPORT, POTHOLE_MAP, kindOf } from '../lib/kinds'
+import type { Report as Kept, ReportKind, Risk, Route, Sighting, Spot } from '../types'
+import {
+  HIGHWAYS_PHONE,
+  KIND_ORDER,
+  KINDS,
+  MARKINGS_FORM,
+  PARKING_FORM,
+  POLICE_REPORT,
+  POTHOLE_MAP,
+  RISK_ORDER,
+  RISKS,
+  suggestedKind,
+  suggestedRisks,
+} from '../lib/kinds'
 
+const ROUTES: Record<Route, string> = {
+  'council-form': 'council form',
+  police: 'police',
+  pothole: "council's pothole map",
+  markings: 'road markings form',
+  letter: 'letter to the councillors',
+  other: 'marked as reported',
+}
+
+// A spot's page: its photos, chosen for a report; then what to report, who is at risk, and where
+// it goes. Each report is kept, so later ones can cite it.
 export function SpotView({ id }: { id: string }) {
   const spot = useLiveQuery(() => db.spots.get(id).then((s) => s ?? null), [id])
   const sightings = useLiveQuery(() => db.sightings.where('spotId').equals(id).sortBy('takenAt'), [id])
-  const [excluded, setExcluded] = useState<Set<string>>(new Set())
+  const reports = useLiveQuery(() => db.reports.where('spotId').equals(id).sortBy('at'), [id])
+  const [chosen, setChosen] = useState<Set<string>>() // undefined: all unreported photos
+  const [kind, setKind] = useState<ReportKind>()
+  const [asking, setAsking] = useState(false) // the kinds on show
+  const [risks, setRisks] = useState<Risk[]>()
   const [openId, setOpenId] = useState<string>()
-  if (spot === undefined || !sightings) return null
+  if (spot === undefined || !sightings || !reports) return null
   if (!spot) return <p className="hint">This spot no longer exists.</p>
 
   const update = (changes: Partial<Spot>) => db.spots.update(id, changes)
   const unreported = sightings.filter((s) => !s.reportedAt.length)
   const reported = sightings.filter((s) => s.reportedAt.length)
-  const batch = unreported.filter((s) => !excluded.has(s.id))
+  const picked = chosen ?? new Set(unreported.map((s) => s.id))
+  const batch = sightings.filter((s) => picked.has(s.id))
   const councillors = councillorsFor(spot.ward)
-  const toggle = (sid: string) => setExcluded((old) => new Set(old.has(sid) ? [...old].filter((x) => x !== sid) : [...old, sid]))
-  const reports = new Map<string, number>()
-  for (const s of sightings) for (const d of s.reportedAt) reports.set(d, (reports.get(d) ?? 0) + 1)
+  const toggle = (sid: string) => {
+    setChosen(new Set(picked.has(sid) ? [...picked].filter((x) => x !== sid) : [...picked, sid]))
+    setKind(undefined)
+  }
+  const atRisk = risks ?? suggestedRisks(spot)
+  const tick = (r: Risk) =>
+    setRisks(atRisk.includes(r) ? atRisk.filter((x) => x !== r) : RISK_ORDER.filter((x) => x === r || atRisk.includes(x)))
+  const reset = () => {
+    setChosen(undefined)
+    setKind(undefined)
+    setAsking(false)
+  }
+  const photosText = (n: number) => `${n} photo${n === 1 ? '' : 's'}`
 
   return (
     <section>
@@ -36,71 +74,114 @@ export function SpotView({ id }: { id: string }) {
       </p>
       <h1>{spot.name}</h1>
       <p className="hint">
-        {sightings.length} sighting{sightings.length === 1 ? '' : 's'}
-        {sightings[0] && ` since ${new Date(sightings[0].takenAt).toLocaleDateString('en-GB')}`}, {unreported.length} unreported.
-        {[...reports].map(([d, n]) => ` Reported ${n} on ${d}.`).join('')}
+        {photosText(sightings.length)}
+        {sightings[0] && ` since ${new Date(sightings[0].takenAt).toLocaleDateString('en-GB')}`}, {unreported.length} unreported. New photos
+        within {spot.radius} m join this spot by themselves.
       </p>
       {spot.council && spot.council !== 'Liverpool' && <p className="warn">This spot is in {spot.council}, not Liverpool.</p>}
-      <label>
-        What is it?
-        <select
-          value={kindOf(spot)}
-          onChange={(e) => {
-            const kind = e.target.value as SpotKind
-            void update({ kind }).then(() => claimNearby({ ...spot, kind }))
-          }}
-        >
-          {(Object.keys(KINDS) as SpotKind[]).map((k) => (
-            <option key={k} value={k}>
-              {KINDS[k].label}
-            </option>
-          ))}
-        </select>
-      </label>
-      {KINDS[kindOf(spot)].oneOff && <p className="hint">A single occasion: photos taken here later do not join it.</p>}
 
-      {unreported.length === 0 ? (
-        <p>Nothing new to report. New photos taken within {spot.radius} m join this spot by themselves.</p>
-      ) : (
+      <h2>Photos</h2>
+      {unreported.length > 0 ? (
         <>
-          <h2>
-            Report {batch.length} of {unreported.length} unreported
-          </h2>
-          <p className="hint">Tap photos to leave them out; the i button opens one</p>
+          <p className="hint">Tap photos to choose them for a report; the i button opens one</p>
           <div className="grid">
             {unreported.map((s) => (
-              <Thumb key={s.id} s={s} selected={!excluded.has(s.id)} onSelect={() => toggle(s.id)} onOpen={() => setOpenId(s.id)} />
+              <Thumb key={s.id} s={s} selected={picked.has(s.id)} onSelect={() => toggle(s.id)} onOpen={() => setOpenId(s.id)} />
             ))}
           </div>
         </>
+      ) : (
+        <p>Nothing new to report.</p>
       )}
-      {batch.length > 0 && (
-        <Report
-          // Rebuilt (dropping hand edits) whenever anything the draft is made from changes.
-          key={[
-            spot.kind,
-            spot.name,
-            spot.street,
-            spot.postcode,
-            sightings.length,
-            ...batch.map((s) => `${s.id}/${s.reg ?? ''}/${s.takenAt}`),
-          ].join('|')}
-          spot={spot}
-          batch={batch}
-          all={sightings}
-          councillors={councillors.map((c) => c.name)}
-        />
-      )}
-
       {reported.length > 0 && (
         <details>
           <summary>Already reported ({reported.length})</summary>
+          <p className="hint">These can go into another report too, for example to the councillors after the council.</p>
           <div className="grid">
             {reported.map((s) => (
-              <Thumb key={s.id} s={s} onOpen={() => setOpenId(s.id)} />
+              <Thumb key={s.id} s={s} selected={picked.has(s.id)} onSelect={() => toggle(s.id)} onOpen={() => setOpenId(s.id)} />
             ))}
           </div>
         </details>
+      )}
+
+      {batch.length > 0 && !kind && !asking && (
+        <button type="button" className="primary big" onClick={() => setAsking(true)}>
+          Report {photosText(batch.length)}…
+        </button>
+      )}
+      {batch.length > 0 && !kind && asking && (
+        <div className="kinds">
+          <h2>What to report?</h2>
+          {[suggestedKind(spot), ...KIND_ORDER.filter((k) => k !== suggestedKind(spot))].map((k, i) => (
+            <button
+              type="button"
+              key={k}
+              className={i === 0 ? 'primary' : undefined}
+              onClick={() => {
+                setKind(k)
+                setAsking(false)
+              }}
+            >
+              {KINDS[k].label}
+            </button>
+          ))}
+        </div>
+      )}
+      {batch.length > 0 && kind && (
+        <>
+          <div className="group-head">
+            <h2>
+              {KINDS[kind].label}: {photosText(batch.length)}
+            </h2>
+            <button type="button" className="small" onClick={() => (setKind(undefined), setAsking(true))}>
+              Change
+            </button>
+          </div>
+          <fieldset className="risks">
+            <legend>Who is put at risk?</legend>
+            {RISK_ORDER.map((r) => (
+              <label className="check" key={r}>
+                <input type="checkbox" checked={atRisk.includes(r)} onChange={() => tick(r)} />
+                {RISKS[r][0].toUpperCase() + RISKS[r].slice(1)}
+              </label>
+            ))}
+          </fieldset>
+          <Report
+            // Rebuilt (dropping hand edits) whenever anything the draft is made from changes.
+            key={[
+              kind,
+              atRisk.join(),
+              spot.name,
+              spot.street,
+              spot.postcode,
+              sightings.length,
+              reports.length,
+              ...batch.map((s) => `${s.id}/${s.reg ?? ''}/${s.takenAt}`),
+            ].join('|')}
+            spot={spot}
+            kind={kind}
+            risks={atRisk}
+            batch={batch}
+            all={sightings}
+            earlier={reports.filter((r) => r.kind === kind)}
+            councillors={councillors.map((c) => c.name)}
+            onDone={reset}
+          />
+        </>
+      )}
+
+      {reports.length > 0 && (
+        <>
+          <h2>Reports</h2>
+          <ul className="reports">
+            {[...reports].reverse().map((r) => (
+              <li key={r.id}>
+                {new Date(r.at).toLocaleDateString('en-GB')}: {KINDS[r.kind].label}, {ROUTES[r.route]} ({photosText(r.sightingIds.length)})
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       <details>
@@ -174,7 +255,18 @@ export function SpotView({ id }: { id: string }) {
   )
 }
 
-function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting[]; all: Sighting[]; councillors: string[] }) {
+interface ReportProps {
+  spot: Spot
+  kind: ReportKind
+  risks: Risk[]
+  batch: Sighting[]
+  all: Sighting[]
+  earlier: Kept[]
+  councillors: string[]
+  onDone: () => void
+}
+
+function Report({ spot, kind, risks, batch, all, earlier, councillors, onDone }: ReportProps) {
   const name = readPref('name')
   const email = readPref('email')
   const postcode = readPref('postcode')
@@ -182,7 +274,9 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
   // Signed with your postcode, saying so when you live in the councillors' own ward.
   const local = sameWard(homeWard, spot.ward)
   // Edits are kept until the selection changes (the parent remounts this with a new key).
-  const [text, setText] = useState(() => draft(spot, batch, all, signature(name, postcode, local), councillors))
+  const [text, setText] = useState(() =>
+    draft({ kind, spot, batch, all, risks, earlier, signature: signature(name, postcode, local), councillors }),
+  )
   const [note, setNote] = useState('')
   const files = () => batch.map((s, i) => new File([s.photo], photoName(s, i), { type: s.photo.type }))
   const recipients =
@@ -202,22 +296,31 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
   const report = (how: 'shared' | 'saved' | 'cancelled') =>
     how === 'saved' && done(`The ${batch.length} photos are in Downloads: attach them from there.`)
   const photos = batch.length === 1 ? 'the photo' : `the ${batch.length} photos`
-  const markAll = () => markReported(batch.map((s) => s.id))
-  const kind = kindOf(spot)
-  const parking = kind === 'lane-parking' || kind === 'one-parking'
+  // Keeps the report (the photos count as reported) and starts afresh.
+  const record = async (route: Route) => {
+    await recordReport(
+      spot,
+      kind,
+      route,
+      batch.map((s) => s.id),
+      risks,
+    )
+    onDone()
+  }
+  const parking = kind === 'parking'
 
   // In the app: a council or police page without fields the app knows (a map, several steps), with the
   // description on the clipboard and the photos attached when the page asks for them.
-  const openPage = async (url: string, hint: string) => {
+  const openPage = async (url: string, hint: string, route: Route) => {
     const { writeShared } = await import('../lib/nativeFiles')
     await copy(text.what)
     const { submitted } = await ReportApp.councilForm({ url, fields: [], files: await writeShared(files()), hint })
-    if (submitted && confirm(`Sent. Mark these ${batch.length} sightings as reported today?`)) await markAll()
+    if (submitted && confirm(`Sent. Keep this as a report of ${photos}?`)) await record(route)
   }
   // In the browser: the page in a new tab; the description to paste, the photos saved to attach.
-  const pageButton = (url: string, label: string, hint: string) =>
+  const pageButton = (url: string, label: string, hint: string, route: Route) =>
     isNative ? (
-      <button type="button" className="primary" onClick={() => openPage(url, hint).catch(fail)}>
+      <button type="button" className="primary" onClick={() => openPage(url, hint, route).catch(fail)}>
         {label}
       </button>
     ) : (
@@ -244,12 +347,14 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
       ['Times and days', text.when],
     ]
     const { submitted } = await ReportApp.councilForm({ fields, files: await writeShared(files()) })
-    if (submitted && confirm(`The council has the report. Mark these ${batch.length} sightings as reported today?`)) await markAll()
+    if (submitted && confirm(`The council has the report. Keep it as a report of ${photos}?`)) await record('council-form')
   }
   const emailLetter = async () => {
     const { writeShared } = await import('../lib/nativeFiles')
     const to = recipients.split(/[,;\s]+/).filter(Boolean)
     await ReportApp.email({ to, cc, subject: text.subject, text: text.letter, files: await writeShared(files()) })
+    // The email app can't say whether it was sent: ask when back.
+    if (confirm(`Did you send the letter? Then it is kept as a report of ${photos}.`)) await record('letter')
   }
 
   return (
@@ -261,18 +366,19 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
       {/\[[^\]]*\]/.test(text.what) && <p className="warn">Fill in or delete the parts in [square brackets].</p>}
       {parking && (
         <label>
-          {kind === 'one-parking' ? 'When' : 'Times and days when it is worst'}
+          {batch.length === 1 ? 'When' : 'Times and days when it is worst'}
           <textarea rows={2} value={text.when} onChange={(e) => setText({ ...text, when: e.target.value })} />
         </label>
       )}
 
-      {kind === 'one-driving' && (
+      {kind === 'driver' && (
         <>
           <h3>Merseyside Police</h3>
           {pageButton(
             POLICE_REPORT,
             'Report it to the police',
             'Choose to report a road traffic incident. The description is copied: paste it in. The photos are attached when the form asks for them.',
+            'police',
           )}
           <p className="hint">
             The police want reports within 10 days, and prefer video from a minute or two before. Keep the helmet camera's recording of it.
@@ -286,6 +392,7 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
             POTHOLE_MAP,
             "Report it on the council's map",
             'Pick the place on the map. The description is copied: paste it in. The photos are attached when the form asks for them.',
+            'pothole',
           )}
           <p className="hint">
             The council repairs damage on cycle paths deeper than 2.5 cm (4 cm on roads). Worn paint instead?{' '}
@@ -293,7 +400,7 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
               <button
                 type="button"
                 className="link"
-                onClick={() => openPage(MARKINGS_FORM, 'The description is copied: paste it in.').catch(fail)}
+                onClick={() => openPage(MARKINGS_FORM, 'The description is copied: paste it in.', 'markings').catch(fail)}
               >
                 Road markings form
               </button>
@@ -313,6 +420,7 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
             MARKINGS_FORM,
             'Ask for new road markings',
             'The description is copied: paste it in. The photos are attached when the form asks for them.',
+            'markings',
           )}
           <p className="hint">
             For a missing line, such as yellow lines where people park across the route: the council's road markings form also takes
@@ -412,7 +520,7 @@ function Report({ spot, batch, all, councillors }: { spot: Spot; batch: Sighting
       <button
         type="button"
         className="primary big"
-        onClick={() => confirm(`Mark these ${batch.length} sightings as reported today?`) && markAll()}
+        onClick={() => confirm(`Keep this as a report of ${photos}, sent some other way?`) && record('other')}
       >
         Mark {batch.length} as reported
       </button>

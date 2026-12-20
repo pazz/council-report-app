@@ -1,10 +1,11 @@
-import type { Sighting, Spot } from '../types'
+import type { Report, Sighting, Spot } from '../types'
 
 export const BACKUP_FORMAT = 'council-report-backup'
 
 interface Backup {
   spots: Spot[]
   sightings: Sighting[]
+  reports: Report[] // missing from backups before 20 December 2026
 }
 
 // Blobs do not survive JSON, so photos travel as data URLs.
@@ -17,9 +18,13 @@ async function toDataUrl(blob: Blob): Promise<string> {
 
 // One JSON record per line, each turned into a Blob at once: hundreds of photos never sit in
 // one giant string, which a phone's browser could not hold.
-export async function serialiseBackup({ spots, sightings }: Backup): Promise<Blob> {
+export async function serialiseBackup({ spots, sightings, reports }: Backup): Promise<Blob> {
   const line = (record: unknown) => new Blob([JSON.stringify(record) + '\n'])
-  const parts = [line({ format: BACKUP_FORMAT, version: 2, exportedAt: new Date().toISOString() }), ...spots.map((spot) => line({ spot }))]
+  const parts = [
+    line({ format: BACKUP_FORMAT, version: 2, exportedAt: new Date().toISOString() }),
+    ...spots.map((spot) => line({ spot })),
+    ...reports.map((report) => line({ report })),
+  ]
   for (const s of sightings) parts.push(line({ sighting: { ...s, photo: await toDataUrl(s.photo) } }))
   return new Blob(parts, { type: 'application/x-ndjson' })
 }
@@ -44,6 +49,7 @@ const isNum = (v: unknown) => v === undefined || Number.isFinite(v)
 // Also reads version 1, which was a single JSON object holding both lists.
 export async function parseBackup(file: Blob): Promise<Backup> {
   const spots: Spot[] = []
+  const reports: Report[] = []
   const raw: (Sighting & { photo: string })[] = []
   let header
   try {
@@ -52,6 +58,7 @@ export async function parseBackup(file: Blob): Promise<Backup> {
       const record = JSON.parse(text)
       if (!header) header = record
       if (record.spot) spots.push(record.spot)
+      if (record.report) reports.push(record.report)
       if (record.sighting) raw.push(record.sighting)
       if (Array.isArray(record.spots)) spots.push(...record.spots)
       if (Array.isArray(record.sightings)) raw.push(...record.sightings)
@@ -75,5 +82,8 @@ export async function parseBackup(file: Blob): Promise<Backup> {
     if (!isText(s.photo) || !s.photo.startsWith('data:image/')) throw bad
     sightings.push({ ...s, photo: await (await fetch(s.photo)).blob() })
   }
-  return { spots, sightings }
+  for (const [i, r] of reports.entries())
+    if (!isText(r?.id) || !spotIds.has(r.spotId) || !Array.isArray(r.sightingIds) || isNaN(Date.parse(r.at)))
+      throw new Error(`Report ${i + 1} in the backup is damaged.`)
+  return { spots, sightings, reports }
 }

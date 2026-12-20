@@ -44,7 +44,11 @@ export function SettingsView() {
 
   const backup = async () => {
     setStatus('Preparing backup…')
-    const blob = await serialiseBackup({ spots: await db.spots.toArray(), sightings: await db.sightings.toArray() })
+    const blob = await serialiseBackup({
+      spots: await db.spots.toArray(),
+      sightings: await db.sightings.toArray(),
+      reports: await db.reports.toArray(),
+    })
     try {
       await download(`council-report-backup-${new Date().toLocaleDateString('en-CA')}.jsonl`, blob, blob.type)
       writePref('backupAt', new Date().toISOString())
@@ -63,11 +67,13 @@ export function SettingsView() {
         !confirm(`Replace everything on this phone with ${data.sightings.length} sightings and ${data.spots.length} spots from the backup?`)
       )
         return
-      await db.transaction('rw', db.spots, db.sightings, async () => {
+      await db.transaction('rw', db.spots, db.sightings, db.reports, async () => {
         await db.spots.clear()
         await db.sightings.clear()
+        await db.reports.clear()
         await db.spots.bulkAdd(data.spots)
         await db.sightings.bulkAdd(data.sightings)
+        await db.reports.bulkAdd(data.reports)
       })
       setStatus('Restored.')
     } catch (e) {

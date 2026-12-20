@@ -1,8 +1,7 @@
 import { db } from './db'
 import { generateId } from '../lib/id'
 import { locate, nearestSpot } from '../lib/geo'
-import { isOneOff } from '../lib/kinds'
-import type { Sighting, Spot } from '../types'
+import type { Report, ReportKind, Risk, Route, Sighting, Spot } from '../types'
 
 export async function addSighting(photo: Blob, takenAt: Date, lat?: number, lon?: number, note?: string, source?: string): Promise<string> {
   const id = generateId()
@@ -76,27 +75,34 @@ export async function makeSpot(ids: string[]): Promise<string> {
   return spot.id
 }
 
-// Unassigned sightings inside the spot's radius join it (none join a one-off report).
+// Unassigned sightings inside the spot's radius join it.
 export async function claimNearby(spot: Spot): Promise<void> {
-  if (isOneOff(spot)) return
   await db.sightings
     .filter((s) => !s.spotId && s.lat !== undefined && nearestSpot(s.lat, s.lon!, [spot]) !== undefined)
     .modify({ spotId: spot.id })
 }
 
 export async function deleteSpot(id: string): Promise<void> {
-  await db.transaction('rw', db.spots, db.sightings, async () => {
+  await db.transaction('rw', db.spots, db.sightings, db.reports, async () => {
     await db.sightings.where('spotId').equals(id).modify({ spotId: undefined })
+    await db.reports.where('spotId').equals(id).delete()
     await db.spots.delete(id)
   })
 }
 
-export async function markReported(ids: string[]): Promise<void> {
+// Keeps a report: the photos are stamped with today's date (once a day), and the spot remembers
+// the kind and who was at risk for next time.
+export async function recordReport(spot: Spot, kind: ReportKind, route: Route, ids: string[], risks: Risk[]): Promise<void> {
   const today = new Date().toLocaleDateString('en-CA') // local YYYY-MM-DD; toISOString would give the UTC date
-  await db.sightings
-    .where('id')
-    .anyOf(ids)
-    .modify((s) => {
-      s.reportedAt = [...s.reportedAt, today]
-    })
+  const report: Report = { id: generateId(), spotId: spot.id, kind, route, sightingIds: ids, at: new Date().toISOString() }
+  await db.transaction('rw', db.spots, db.sightings, db.reports, async () => {
+    await db.reports.add(report)
+    await db.spots.update(spot.id, { lastKind: kind, risks })
+    await db.sightings
+      .where('id')
+      .anyOf(ids)
+      .modify((s) => {
+        if (!s.reportedAt.includes(today)) s.reportedAt = [...s.reportedAt, today]
+      })
+  })
 }
