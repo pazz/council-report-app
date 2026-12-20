@@ -254,16 +254,17 @@ public class LiveActivity extends AppCompatActivity {
             songPanel.setBackground(rounded(0x99141415, dp(16), 0));
             songPanel.setPadding(dp(24), dp(12), dp(24), dp(12));
             songView.setTextSize(21); // half as large again as elsewhere: read at a glance on the road
-            songView.setMaxLines(upEdges && !upRows ? 2 : 1); // upright between the strips, the room is narrow
+            songView.setMaxLines(Integer.MAX_VALUE); // the whole name, on as many lines as it takes
+            songView.setEllipsize(null);
             songView.setGravity(Gravity.CENTER);
             songView.setTextColor(TEXT);
             songView.setPadding(0, 0, 0, 0);
-            songPanel.addView(songView, new LinearLayout.LayoutParams(-2, -2));
+            songPanel.addView(songView, new LinearLayout.LayoutParams(-1, -2));
             seekBar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
             seekBar.setMax(1000);
             seekBar.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
             seekBar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF85858B));
-            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(upRows ? w - dp(72) : w - 2 * strip - dp(72), dp(18));
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(18));
             bp.topMargin = dp(12);
             songPanel.addView(seekBar, bp);
             seekTime = new TextView(this);
@@ -274,8 +275,8 @@ public class LiveActivity extends AppCompatActivity {
             seekBar.setVisibility(View.GONE);
             seekTime.setVisibility(View.GONE);
             songPanel.setVisibility(View.GONE);
-            FrameLayout.LayoutParams sl = framed(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, dp(12));
-            sl.leftMargin = sl.rightMargin = upRows ? dp(12) : strip + dp(12);
+            // Across the whole width, over the pads (the picture takes the touches, so they still work).
+            FrameLayout.LayoutParams sl = framed(-1, -2, Gravity.BOTTOM, dp(8));
             if (upRows) sl.bottomMargin = band + dp(12);
             picture.addView(songPanel, sl);
             root = picture;
