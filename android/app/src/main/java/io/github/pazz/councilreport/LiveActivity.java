@@ -275,8 +275,10 @@ public class LiveActivity extends AppCompatActivity {
             seekBar.setVisibility(View.GONE);
             seekTime.setVisibility(View.GONE);
             songPanel.setVisibility(View.GONE);
-            // Across the whole width, over the pads (the picture takes the touches, so they still work).
+            // Upright across the whole width, over the pads (the picture takes the touches, so they
+            // still work); sideways there is room enough between the strips.
             FrameLayout.LayoutParams sl = framed(-1, -2, Gravity.BOTTOM, dp(8));
+            if (wide) sl.leftMargin = sl.rightMargin = strip + dp(8);
             if (upRows) sl.bottomMargin = band + dp(12);
             picture.addView(songPanel, sl);
             root = picture;
