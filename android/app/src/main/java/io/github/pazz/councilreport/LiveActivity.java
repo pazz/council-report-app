@@ -1084,6 +1084,7 @@ public class LiveActivity extends AppCompatActivity {
                     c.cmd(2001, "&par=1"); // recording back on, whatever happened
                 }
                 lens = next;
+                getSharedPreferences("live", MODE_PRIVATE).edit().putInt("lens", next).apply(); // used again on connecting
                 List<String> p = playing;
                 if (p != null) play(p);
             } catch (IOException e) {
@@ -1344,6 +1345,18 @@ public class LiveActivity extends AppCompatActivity {
             // The current settings, as <Cmd>n</Cmd><Status>value</Status> pairs: which lens is on.
             java.util.regex.Matcher m3028 = java.util.regex.Pattern.compile("<Cmd>3028</Cmd>\\s*<Status>(\\d+)</Status>").matcher(c.cmd(3014));
             if (m3028.find()) lens = Integer.parseInt(m3028.group(1));
+            // The view the user swiped to last: set it again if the camera shows another (it applies
+            // the setting when a recording starts, so stop and start recording around it).
+            int want = getSharedPreferences("live", MODE_PRIVATE).getInt("lens", -1);
+            if (want >= 0 && lens >= 0 && want != lens) {
+                c.cmd(2001, "&par=0");
+                try {
+                    c.cmd(3028, "&par=" + want);
+                    lens = want;
+                } finally {
+                    c.cmd(2001, "&par=1");
+                }
+            }
             // Movie mode and live view on, as Viidure does; while recording the camera refuses
             // 2015 with -13 (already on), so a refusal of either is not an error.
             for (String[] m : new String[][] { { "3001", "&par=1" }, { "2015", "&par=1" } }) {
