@@ -1370,7 +1370,15 @@ public class LiveActivity extends AppCompatActivity {
             play(links);
             say(links.isEmpty() ? "Connected, but the camera gave no live view." : "Live");
         } catch (IOException e) {
-            if (cam == c) say("Camera did not answer: " + e.getMessage());
+            // Right after the camera's Wi-Fi comes back, its web server may not be up yet: try
+            // again while the link lasts (a new link starts its own set-up).
+            if (cam == c) {
+                say("Camera not answering yet, trying again…");
+                android.util.Log.w("LiveCamera", "DC-1 set-up: " + e.getMessage());
+                beat.schedule(() -> {
+                    if (cam == c) io.execute(this::setUp);
+                }, 3, TimeUnit.SECONDS);
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
