@@ -1069,6 +1069,8 @@ public class LiveActivity extends AppCompatActivity {
     private int setLens(Dc1 c, int want) throws IOException {
         int now = -1;
         java.util.regex.Pattern p3028 = java.util.regex.Pattern.compile("<Cmd>3028</Cmd>\\s*<Status>(\\d+)</Status>");
+        java.util.regex.Matcher m0 = p3028.matcher(c.cmd(3014));
+        int from = m0.find() ? Integer.parseInt(m0.group(1)) : -1;
         for (int i = 0; i < 4; i++) {
             // Right after a recording starts the camera refuses to stop it (-13): wait and retry.
             for (int t = 0; ; t++) {
@@ -1086,7 +1088,9 @@ public class LiveActivity extends AppCompatActivity {
                 }
             }
             try {
-                c.cmd(3028, "&par=" + want);
+                // All the steps still needed in one stop: tried first, as each stop costs 3 to 5 s.
+                int steps = i == 0 && from >= 0 ? Math.max(1, Math.floorMod(want - from, 4)) : 1;
+                for (int k = 0; k < steps; k++) c.cmd(3028, "&par=" + want);
             } finally {
                 c.cmd(2001, "&par=1"); // recording back on, whatever happened
             }
