@@ -302,7 +302,7 @@ public class LiveActivity extends AppCompatActivity {
         picture.addView(status, sp);
         show(said.toString());
 
-        lensBtn = round(R.drawable.ic_switch_camera, "Switch lens", v -> nextLens());
+        lensBtn = round(R.drawable.ic_switch_camera, "Switch lens", v -> nextLens(1));
         lensBtn.setEnabled(cam != null && lens >= 0);
         // Reports is a pad under Phone (above); the lens is a swipe (lensBtn stays, hidden, as the
         // "switch under way" flag).
@@ -738,7 +738,7 @@ public class LiveActivity extends AppCompatActivity {
                         if (Math.abs(dx) > slop && Math.abs(dx) > 1.5f * Math.abs(dy)) {
                             if (y0 < getHeight() / 2f) {
                                 kind = LENS;
-                                nextLens();
+                                nextLens(dx > 0 ? 1 : -1);
                             } else kind = seekStart() ? SEEK : IGNORED;
                         } else if (Math.abs(dy) > slop && Math.abs(dy) > 1.5f * Math.abs(dx)) kind = VOLUME;
                     }
@@ -1058,10 +1058,15 @@ public class LiveActivity extends AppCompatActivity {
         return "Lens: " + (lens == 0 ? "front" : lens == 1 ? "rear" : lens == 2 ? "front + rear" : lens == 3 ? "rear + front" : "…");
     }
 
-    private void nextLens() {
+    // One step through front+rear, rear+front, front, rear: forwards (1) or back (-1), so a swipe
+    // the other way returns to the view before.
+    private void nextLens(int step) {
         Dc1 c = cam;
         if (c == null || lens < 0) return;
-        int next = lens == 2 ? 3 : lens == 3 ? 0 : lens == 0 ? 1 : 2; // front+rear, rear+front, front, rear
+        int[] order = { 2, 3, 0, 1 };
+        int at = 0;
+        while (at < order.length - 1 && order[at] != lens) at++;
+        int next = order[Math.floorMod(at + step, order.length)];
         if (!lensBtn.isEnabled()) return; // a switch is under way
         lensBtn.setEnabled(false);
         int was = lens;
