@@ -61,7 +61,11 @@ export function SettingsView() {
       details: { name: readPref('name'), email: readPref('email'), postcode: readPref('postcode'), homeWard: readPref('homeWard') },
     })
     try {
-      await download(`council-report-backup-${new Date().toLocaleDateString('en-CA')}.jsonl`, blob, blob.type)
+      // The time is in the name: Android won't let the app overwrite a file that an earlier
+      // install of it saved, so a second backup on the same day after a reinstall failed.
+      const now = new Date()
+      const stamp = `${now.toLocaleDateString('en-CA')}-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`
+      await download(`council-report-backup-${stamp}.jsonl`, blob, blob.type)
       writePref('backupAt', new Date().toISOString())
       setBackupAt(readPref('backupAt'))
       setStatus(hasHelmetCamera ? 'Saved in Download.' : '')
