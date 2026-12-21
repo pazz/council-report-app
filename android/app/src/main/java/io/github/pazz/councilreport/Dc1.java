@@ -77,7 +77,11 @@ final class Dc1 {
 
     /** Photo names on the card, from the folder page: 1 s, against 2.5 s for 3015, which lists the videos too. */
     List<String> photoFolder() throws IOException {
-        return all(new String(read(HOST + "/MotorDV/Photo/"), java.nio.charset.StandardCharsets.UTF_8), "<b>([^<]+\\.JPG)</b>");
+        try {
+            return all(new String(read(HOST + "/MotorDV/Photo/"), java.nio.charset.StandardCharsets.UTF_8), "<b>([^<]+\\.JPG)</b>");
+        } catch (java.io.FileNotFoundException e) {
+            return new java.util.ArrayList<>(); // no photo taken yet: the camera makes the folder with the first
+        }
     }
 
     void download(String name, File to) throws IOException {

@@ -304,11 +304,12 @@ final class CameraLink {
             kind = k;
             asking = !exact;
         }
-        // A known camera: give up after 20 s and ask again (its Wi-Fi may be off); after 6 s if
+        // A known camera: give up after 8 s and ask again (its Wi-Fi may be off; each new request
+        // makes Android scan again, and a known camera joins in 2 to 4 s); after 6 s if
         // it was only a guess, as the scan started by pick() may show the other camera by then
         // (a known camera joins in 2 to 4 s). The first time, leave the user two minutes to
         // switch the camera on and pick it.
-        cm.requestNetwork(req, cb, !exact ? 120_000 : guess ? 6_000 : 20_000);
+        cm.requestNetwork(req, cb, !exact ? 120_000 : guess ? 6_000 : 8_000);
     }
 
     private static void down(ConnectivityManager.NetworkCallback cb) {
