@@ -1058,15 +1058,12 @@ public class LiveActivity extends AppCompatActivity {
         return "Lens: " + (lens == 0 ? "front" : lens == 1 ? "rear" : lens == 2 ? "front + rear" : lens == 3 ? "rear + front" : "…");
     }
 
-    // One step through front+rear, rear+front, front, rear: forwards (1) or back (-1), so a swipe
-    // the other way returns to the view before.
+    // Switches between the two lenses, each alone (the camera's insets are left out: cropped to
+    // portrait they showed too little). The step (1 or -1) is the swipe's direction.
     private void nextLens(int step) {
         Dc1 c = cam;
         if (c == null || lens < 0) return;
-        int[] order = { 2, 3, 0, 1 };
-        int at = 0;
-        while (at < order.length - 1 && order[at] != lens) at++;
-        int next = order[Math.floorMod(at + step, order.length)];
+        int next = lens == 1 ? 0 : 1;
         if (!lensBtn.isEnabled()) return; // a switch is under way
         lensBtn.setEnabled(false);
         int was = lens;
@@ -1347,8 +1344,11 @@ public class LiveActivity extends AppCompatActivity {
             if (m3028.find()) lens = Integer.parseInt(m3028.group(1));
             // The view the user swiped to last: set it again if the camera shows another (it applies
             // the setting when a recording starts, so stop and start recording around it).
-            int want = getSharedPreferences("live", MODE_PRIVATE).getInt("lens", -1);
-            if (want >= 0 && lens >= 0 && want != lens) {
+            // One lens alone, never an inset view; the rear by default.
+            int want = getSharedPreferences("live", MODE_PRIVATE).getInt("lens", 1);
+            if (want != 0) want = 1;
+            android.util.Log.i("LiveCamera", "DC-1 lens " + lens + ", wanted " + want);
+            if (lens >= 0 && want != lens) {
                 c.cmd(2001, "&par=0");
                 try {
                     c.cmd(3028, "&par=" + want);
