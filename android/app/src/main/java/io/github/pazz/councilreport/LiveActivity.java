@@ -1060,6 +1060,37 @@ public class LiveActivity extends AppCompatActivity {
 
     // Switches between the two lenses, each alone (the camera's insets are left out: cropped to
     // portrait they showed too little). The step (1 or -1) is the swipe's direction.
+    // Puts the camera on lens {@code want} (0 or 1). The camera takes 3028 as "next view", like
+    // its own button, whatever the value sent (seen 21 December: 2 -> set 0 -> 3; 3 -> set 1 -> 0),
+    // so step and read back until it shows the one wanted. Each step applies when a recording
+    // starts, so stop and start recording around it (a gap of a second or two), then movie mode and
+    // live view on again, as on connecting.
+    private int setLens(Dc1 c, int want) throws IOException {
+        int now = -1;
+        java.util.regex.Pattern p3028 = java.util.regex.Pattern.compile("<Cmd>3028</Cmd>\\s*<Status>(\\d+)</Status>");
+        for (int i = 0; i < 4; i++) {
+            c.cmd(2001, "&par=0");
+            try {
+                c.cmd(3028, "&par=" + want);
+            } finally {
+                c.cmd(2001, "&par=1"); // recording back on, whatever happened
+            }
+            for (String[] m : new String[][] { { "3001", "&par=1" }, { "2015", "&par=1" } }) {
+                try {
+                    c.cmd(Integer.parseInt(m[0]), m[1]);
+                } catch (IOException e) {
+                    if (!e.getMessage().startsWith("Camera refused")) throw e;
+                }
+            }
+            java.util.regex.Matcher m = p3028.matcher(c.cmd(3014));
+            now = m.find() ? Integer.parseInt(m.group(1)) : -1;
+            android.util.Log.i("LiveCamera", "DC-1 lens step " + (i + 1) + ": now " + now + ", wanted " + want);
+            if (now == want || now < 0) break;
+        }
+        reportLens(c);
+        return now < 0 ? want : now;
+    }
+
     // For finding out what the camera does: what it reports as its lens 4 s after a switch.
     private void reportLens(Dc1 c) {
         beat.schedule(() -> {
@@ -1084,26 +1115,8 @@ public class LiveActivity extends AppCompatActivity {
         lens = was;
         io.execute(() -> {
             try {
-                // The camera applies the lens setting when it starts a new recording, so stop
-                // recording, switch, and record again (a gap of a second or two); then a new stream.
-                c.cmd(2001, "&par=0");
-                try {
-                    c.cmd(3028, "&par=" + next);
-                } finally {
-                    c.cmd(2001, "&par=1"); // recording back on, whatever happened
-                }
-                // As on connecting: movie mode and live view on again. Without them the camera was
-                // seen showing an inset view after switching to the front lens alone.
-                for (String[] m : new String[][] { { "3001", "&par=1" }, { "2015", "&par=1" } }) {
-                    try {
-                        c.cmd(Integer.parseInt(m[0]), m[1]);
-                    } catch (IOException e) {
-                        if (!e.getMessage().startsWith("Camera refused")) throw e;
-                    }
-                }
-                android.util.Log.i("LiveCamera", "DC-1 lens set to " + next);
-                reportLens(c);
-                lens = next;
+                int got = setLens(c, next);
+                lens = got;
                 getSharedPreferences("live", MODE_PRIVATE).edit().putInt("lens", next).apply(); // used again on connecting
                 List<String> p = playing;
                 if (p != null) play(p);
@@ -1382,16 +1395,7 @@ public class LiveActivity extends AppCompatActivity {
             java.util.regex.Matcher now3028 = java.util.regex.Pattern.compile("<Cmd>3028</Cmd>\\s*<Status>(\\d+)</Status>").matcher(c.cmd(3014));
             if (now3028.find()) lens = Integer.parseInt(now3028.group(1));
             android.util.Log.i("LiveCamera", "DC-1 lens " + lens + ", wanted " + want);
-            if (lens >= 0 && lens != want) { // a recording gap of a second or two, so only when needed
-                c.cmd(2001, "&par=0");
-                try {
-                    c.cmd(3028, "&par=" + want);
-                    lens = want;
-                } finally {
-                    c.cmd(2001, "&par=1");
-                }
-                reportLens(c);
-            }
+            if (lens >= 0 && lens != want) lens = setLens(c, want); // a recording gap, so only when needed
             List<String> links = c.liveLinks();
             if (!beating) {
                 beating = true;
