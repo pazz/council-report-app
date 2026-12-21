@@ -1,6 +1,6 @@
 # bayehngs H68A helmet camera (Wi-Fi `CAMH68-…`): what is known
 
-Work in progress (21 December 2026). This camera is **not** supported in the app yet, but the live view and taking a photo both work by hand (see "Working by hand").
+Work in progress (21 December 2026). This camera is **not** supported in the app yet, but everything the app needs works by hand: live view, a photo on the card, the file list and downloads (see "Working by hand" and "Files on the card").
 
 ## Camera and app
 
@@ -50,4 +50,24 @@ Found by reading `libJoyWifiCamera.so` (arm64) with `aarch64-linux-gnu-objdump` 
 
   It gave 1.2 MB in 6 s: H.264 High profile, 1088×624, about 18 frames a second, with the camera's date stamp burnt in. The stream can start between key frames, so the decoder has to wait for the next SPS and PPS.
 
-- **Still to find:** which of the FDWN messages are really needed; the file list (`na4225_GetFileList` builds FDWN messages, and `na4225_SetMode` switches to playback); the download (`na4225StartDonwLoad`, over TCP).
+- **Which FDWN messages the live view really needs** is still to find out; `FDWN 00 00 01 00 00 00` turned out to be "read status" (below), not a heartbeat.
+
+## Files on the card
+
+Read from `GP4225_PressData` (Java, `com.joyhonest.wifination.GP4225_Device`) and the library's `na4225_*` functions, then tested on 21 December with `nc` from `adb shell` (mobile data off).
+
+- **Answers:** the camera sends them to the phone's **UDP port 20001** (a fixed port; listen there). Each starts with `FDWN`, then the command (2 bytes), a sub-code (2 bytes) and the length (2 bytes, little-endian), then the data from byte 10.
+- **Mode:** `FDWN 01 00 01 00 01 00 <m>`, where m = 1 is playback (needed for the list and downloads) and m = 0 is camera mode again. Switch back when done.
+- **Status:** `FDWN 00 00 01 00 00 00`. The answer (command 0) has, from byte 10: the mode (1 byte), flags (1 byte), then as 4-byte little-endian numbers the videos (bytes 12–15), locked files (16–19) and photos (20–23), then the card's size and free space. Tested: 5 photos, 216 videos.
+- **Device info:** an answer `FDWN 20 00 2a 00 10 00 …` comes with the text `WF3308D`, the firmware.
+- **File list:** `FDWN 02 00 <type> 00 04 00 <first, 2 bytes LE> <count, 2 bytes LE>`, where type 3 is photos and type 1 is videos; numbering starts at 1. The app asks for 10 at a time.
+  - **Answer (command 2):** bytes 10–11 hold the first number and 12–13 the last, then one 68-byte entry per file from byte 14.
+  - **Each entry:** folder (24 bytes, for example `C:\PHOTO\`), date and time (year as 2 bytes LE, month, day, hour, minute, second), a byte, the size (4 bytes LE at offset 32 in the entry), then the file name (32 bytes, for example `PICT0004.jpg`).
+- **Download:**
+  1. connect TCP to the camera's **port 30000** and keep the connection open;
+  2. send `FDWN 0a 00 01 00 40 00`, then the folder and the file name (32 bytes each, zero-padded), to UDP 20001;
+  3. the file arrives over the TCP connection, with no framing, exactly as large as the list says.
+
+  Tested: `PICT0004.jpg`, 923,591 bytes, a 4032×3024 JPEG.
+
+- **Not used:** `na4225_DeleteFile`, `na4225_DeleteAll`, `na4225_FormatSD` and `na4225_ResetDevice`. The app must never send them.
