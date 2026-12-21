@@ -70,8 +70,16 @@ final class H68Live {
 
     private void run() {
         try {
-            // A connection that brings nothing within 1.5 s is tried again at once.
-            while (running && !stream()) Log.i("H68Live", "no data, connecting again");
+            // A connection that brings nothing within 1.5 s is tried again, after a short pause: one
+            // refused at once (the camera in playback mode, the link gone) would otherwise spin.
+            while (running && !stream()) {
+                Log.i("H68Live", "no data, connecting again");
+                try {
+                    Thread.sleep(300);
+                } catch (InterruptedException e) {
+                    return; // stopped
+                }
+            }
         } finally {
             release();
         }

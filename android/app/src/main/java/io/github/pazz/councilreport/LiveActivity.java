@@ -70,6 +70,10 @@ public class LiveActivity extends AppCompatActivity {
         new java.util.concurrent.LinkedBlockingQueue<>(), new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
     private final ScheduledExecutorService beat = new java.util.concurrent.ScheduledThreadPoolExecutor(1,
         new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
+    // Placing saved photos: waiting for a position (up to 10 s) and writing the notes, off the io
+    // thread, so a shutter or lens switch isn't held up. The process's, not shut down with the live
+    // view: a note still to write when it closes is written all the same (without it, no import).
+    private static final ExecutorService placing = Executors.newSingleThreadExecutor();
     private final List<ExoPlayer> players = new ArrayList<>();
     private boolean beating;
     private volatile Dc1 cam;
@@ -236,6 +240,7 @@ public class LiveActivity extends AppCompatActivity {
             }
             shown.addAll(pads);
             for (View v : shown) v.setAlpha(hidden ? 0 : 1);
+            backTappable();
 
             // The song panel: the name; while seeking also a bar and the times.
             songPanel = new LinearLayout(this);
@@ -835,6 +840,13 @@ public class LiveActivity extends AppCompatActivity {
             v.animate().cancel();
             v.animate().alpha(hidden ? 0 : 1).setStartDelay(0).setDuration(200).start();
         }
+        backTappable();
+    }
+
+    // Back is an exact tap, so in hide mode, unseen, it takes none: a tap there fires the nearest
+    // pad as elsewhere, instead of leaving the live view (the system back gesture still does).
+    private void backTappable() {
+        for (View v : shown) if (!pads.contains(v)) v.setClickable(!hidden);
     }
 
     private static String clock(long ms) {
@@ -1663,9 +1675,13 @@ public class LiveActivity extends AppCompatActivity {
                 j.put("lat", where.getLatitude());
                 j.put("lon", where.getLongitude());
             }
-            try (FileWriter w = new FileWriter(new File(photo.getPath() + ".json"))) {
+            // Written aside, then renamed: an import running meanwhile must never read half a note
+            // (it drops unreadable ones, and the photo would never come in).
+            File tmp = new File(photo.getPath() + ".json.tmp");
+            try (FileWriter w = new FileWriter(tmp)) {
                 w.write(j.toString());
             }
+            if (!tmp.renameTo(new File(photo.getPath() + ".json"))) throw new IOException("Could not save the photo's note");
         } catch (org.json.JSONException e) {
             throw new IOException(e);
         }
@@ -1677,6 +1693,7 @@ public class LiveActivity extends AppCompatActivity {
     // the remote too), and after its own shutter. Each photo is a pair: ...A.JPG and ...B.JPG, one per
     // lens; the app takes both, as "Fetch new photos" does.
     private final Set<String> onCard = new HashSet<>();
+    private final java.util.Map<String, Long> firstSeen = new java.util.HashMap<>(); // A photos waiting for their B
     private boolean cardRead;
     private volatile Date shutterAt; // the app's own shutter waiting for its photo: its time and position
     private volatile Location shutterWhere;
@@ -1704,37 +1721,71 @@ public class LiveActivity extends AppCompatActivity {
                     cardRead = true;
                     return;
                 }
+                long seen = System.currentTimeMillis();
                 for (String n : now) {
                     if (onCard.contains(n) || !n.endsWith("A.JPG")) continue;
-                    Date at = shutterAt != null ? shutterAt : timeOf(n);
-                    Location where = shutterAt != null ? positionFor(shutterWhere) : positionAt(at);
-                    boolean mine = shutterAt != null;
+                    // The other lens's photo of the same moment, ending B.JPG: the camera may list
+                    // it a moment after the A, so wait a few seconds for it before taking the A alone.
+                    String b = partner(n, now);
+                    if (b == null) {
+                        Long first = firstSeen.get(n);
+                        if (first == null) firstSeen.put(n, seen);
+                        if (first == null || seen - first < 3000) continue;
+                    }
+                    firstSeen.remove(n);
+                    // The shutter's time and place, read once: the timeout may clear them meanwhile.
+                    Date mineAt = shutterAt;
+                    Location mineWhere = shutterWhere;
+                    boolean mine = mineAt != null;
                     shutterAt = null;
+                    Date at = mine ? mineAt : timeOf(n);
                     File f = new File(inbox(), n);
                     c.download(n, f);
-                    note(f, at, where, "helmet");
-                    onCard.add(n);
-                    // The other lens's photo of the same moment: the same clock time, ending B.JPG
-                    // (its number is the next one). Same time and place, so the same sighting.
                     File rear = null;
-                    for (String b : now)
-                        if (b.endsWith("B.JPG") && b.startsWith(n.substring(0, 15)) && !onCard.contains(b)) {
-                            File fb = new File(inbox(), b);
-                            c.download(b, fb);
-                            note(fb, at, where, "helmet");
-                            onCard.add(b);
-                            rear = fb;
+                    if (b != null) {
+                        rear = new File(inbox(), b);
+                        c.download(b, rear);
+                        onCard.add(b);
+                    }
+                    onCard.add(n);
+                    // The position may take seconds to come: found off the io thread, so the next
+                    // shutter or lens switch isn't held up. Same time and place, so the same sighting.
+                    File back = rear;
+                    placing.execute(() -> {
+                        Location where = mine ? positionFor(mineWhere) : positionAt(at);
+                        try {
+                            note(f, at, where, "helmet");
+                            if (back != null) note(back, at, where, "helmet");
+                        } catch (IOException e) {
+                            say("Helmet photo failed: " + e.getMessage());
+                            return;
                         }
-                    say((mine ? "Helmet photo" : "Remote photo") + (rear != null ? "s saved (front and rear)" : " saved") + (where == null ? " (no position)" : ""));
-                    savedBuzz(where != null);
-                    if (rear != null) showThumb(f, rear);
-                    else showThumb(f);
+                        say((mine ? "Helmet photo" : "Remote photo") + (back != null ? "s saved (front and rear)" : " saved") + (where == null ? " (no position)" : ""));
+                        savedBuzz(where != null);
+                        if (back != null) showThumb(f, back);
+                        else showThumb(f);
+                    });
                 }
             } catch (IOException e) {
                 android.util.Log.w("Dc1Live", "photo folder: " + e.getMessage());
             }
         });
     }
+
+    // The B (rear) photo of an A on the card, not fetched yet: numbered one after it (or the same
+    // clock time, for names in another form), or null when the camera doesn't list it yet.
+    private String partner(String a, List<String> names) {
+        java.util.regex.Matcher ma = PHOTO_NAME.matcher(a);
+        for (String b : names) {
+            if (!b.endsWith("B.JPG") || onCard.contains(b)) continue;
+            java.util.regex.Matcher mb = PHOTO_NAME.matcher(b);
+            if (ma.matches() && mb.matches() ? Long.parseLong(mb.group(2)) == Long.parseLong(ma.group(2)) + 1
+                    : a.length() >= 15 && b.startsWith(a.substring(0, 15))) return b;
+        }
+        return null;
+    }
+
+    private static final java.util.regex.Pattern PHOTO_NAME = java.util.regex.Pattern.compile("(\\d{14})_(\\d{1,9})[AB]\\.JPG");
 
     // The camera names photos by its clock, which the app set to the phone's: 20261219151153_005733A.JPG.
     private static Date timeOf(String name) {
@@ -1900,7 +1951,8 @@ public class LiveActivity extends AppCompatActivity {
         Runnable closeAfter = () -> runOnUiThread(() -> {
             if (fromScreen && wasFront && cameraOpen) closeCamera();
         });
-        phone.takePicture(new ImageCapture.OutputFileOptions.Builder(f).build(), io, new ImageCapture.OnImageSavedCallback() {
+        // Saved on the placing thread: waiting there for a position doesn't hold up the helmet camera.
+        phone.takePicture(new ImageCapture.OutputFileOptions.Builder(f).build(), placing, new ImageCapture.OnImageSavedCallback() {
             @Override
             public void onImageSaved(@NonNull ImageCapture.OutputFileResults r) {
                 try {
@@ -2075,8 +2127,9 @@ public class LiveActivity extends AppCompatActivity {
                 for (H68.Entry e : h.photos(h68Count + 1)) {
                     File f = new File(inbox(), "h68_" + e.ref().substring(4));
                     h.download(e, f);
-                    boolean mine = shutterAt != null;
-                    files.add(new Object[] { f, mine ? shutterAt : e.time, mine ? shutterWhere : null, mine });
+                    Date mineAt = shutterAt; // read once: the timeout may clear it meanwhile
+                    boolean mine = mineAt != null;
+                    files.add(new Object[] { f, mine ? mineAt : e.time, mine ? shutterWhere : null, mine });
                     shutterAt = null;
                 }
                 return files;
@@ -2086,16 +2139,24 @@ public class LiveActivity extends AppCompatActivity {
             h68Busy = false;
             fetched = false;
             restartH68(); // the picture comes back while the photos are placed
-            for (Object[] o : saved) {
-                File f = (File) o[0];
-                Date at = (Date) o[1];
-                boolean mine = (Boolean) o[3];
-                Location where = mine ? positionFor((Location) o[2]) : positionAt(at);
-                note(f, at, where, "helmet");
-                say((mine ? "Helmet photo saved" : "Camera photo saved") + (where == null ? " (no position)" : ""));
-                savedBuzz(where != null);
-                showThumb(f);
-            }
+            // Placed off the io thread: the position may take seconds to come.
+            placing.execute(() -> {
+                for (Object[] o : saved) {
+                    File f = (File) o[0];
+                    Date at = (Date) o[1];
+                    boolean mine = (Boolean) o[3];
+                    Location where = mine ? positionFor((Location) o[2]) : positionAt(at);
+                    try {
+                        note(f, at, where, "helmet");
+                    } catch (IOException e) {
+                        say("Could not save the photo: " + e.getMessage());
+                        continue;
+                    }
+                    say((mine ? "Helmet photo saved" : "Camera photo saved") + (where == null ? " (no position)" : ""));
+                    savedBuzz(where != null);
+                    showThumb(f);
+                }
+            });
         } catch (IOException | RuntimeException e) {
             android.util.Log.w("H68Live", "photos: " + e);
             if (fetched) {

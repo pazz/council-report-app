@@ -151,10 +151,18 @@ public class CouncilFormActivity extends AppCompatActivity {
         if (isFinishing()) return;
         // With nothing to fill in (a map, a menu), each new page opens at its heading, past the site's own header.
         String url = web.getUrl();
-        boolean heading = fields.equals("[]") && url != null && !url.equals(headingAt);
+        // The report's values and photos go only into the council's and the police's own pages
+        // (as ReportPlugin allows), never into a form on a site a link led to; there only the
+        // thank-you page is looked for.
+        Uri at = url != null ? Uri.parse(url) : null;
+        String host = at != null ? at.getHost() : null;
+        boolean ours = at != null && "https".equals(at.getScheme()) && host != null
+                && (host.equals("liverpool.gov.uk") || host.endsWith(".liverpool.gov.uk") || host.equals("www.merseyside.police.uk"));
+        boolean heading = ours && fields.equals("[]") && !url.equals(headingAt);
         if (heading) headingAt = url;
-        web.evaluateJavascript(FILL + "(" + fields + "," + photoArg + "," + !sawForm + "," + heading + ")", r -> {
+        web.evaluateJavascript(FILL + "(" + (ours ? fields : "[]") + "," + (ours ? photoArg : "[]") + "," + (ours && !sawForm) + "," + heading + ")", r -> {
             if (r == null || r.equals("null")) return;
+            if (!ours && !r.equals("\"sent\"")) return;
             if (r.equals("\"sent\"")) {
                 if (sawForm) {
                     sent = true;
