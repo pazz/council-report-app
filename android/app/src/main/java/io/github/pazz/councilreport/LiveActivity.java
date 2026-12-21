@@ -1060,6 +1060,18 @@ public class LiveActivity extends AppCompatActivity {
 
     // Switches between the two lenses, each alone (the camera's insets are left out: cropped to
     // portrait they showed too little). The step (1 or -1) is the swipe's direction.
+    // For finding out what the camera does: what it reports as its lens 4 s after a switch.
+    private void reportLens(Dc1 c) {
+        beat.schedule(() -> {
+            try {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("<Cmd>3028</Cmd>\\s*<Status>(\\d+)</Status>").matcher(c.cmd(3014));
+                android.util.Log.i("LiveCamera", "DC-1 reports lens " + (m.find() ? m.group(1) : "?"));
+            } catch (IOException e) {
+                android.util.Log.i("LiveCamera", "DC-1 lens not read: " + e.getMessage());
+            }
+        }, 4, TimeUnit.SECONDS);
+    }
+
     private void nextLens(int step) {
         Dc1 c = cam;
         if (c == null || lens < 0) return;
@@ -1080,6 +1092,17 @@ public class LiveActivity extends AppCompatActivity {
                 } finally {
                     c.cmd(2001, "&par=1"); // recording back on, whatever happened
                 }
+                // As on connecting: movie mode and live view on again. Without them the camera was
+                // seen showing an inset view after switching to the front lens alone.
+                for (String[] m : new String[][] { { "3001", "&par=1" }, { "2015", "&par=1" } }) {
+                    try {
+                        c.cmd(Integer.parseInt(m[0]), m[1]);
+                    } catch (IOException e) {
+                        if (!e.getMessage().startsWith("Camera refused")) throw e;
+                    }
+                }
+                android.util.Log.i("LiveCamera", "DC-1 lens set to " + next);
+                reportLens(c);
                 lens = next;
                 getSharedPreferences("live", MODE_PRIVATE).edit().putInt("lens", next).apply(); // used again on connecting
                 List<String> p = playing;
@@ -1342,21 +1365,6 @@ public class LiveActivity extends AppCompatActivity {
             // The current settings, as <Cmd>n</Cmd><Status>value</Status> pairs: which lens is on.
             java.util.regex.Matcher m3028 = java.util.regex.Pattern.compile("<Cmd>3028</Cmd>\\s*<Status>(\\d+)</Status>").matcher(c.cmd(3014));
             if (m3028.find()) lens = Integer.parseInt(m3028.group(1));
-            // The view the user swiped to last: set it again if the camera shows another (it applies
-            // the setting when a recording starts, so stop and start recording around it).
-            // One lens alone, never an inset view; the rear by default.
-            int want = getSharedPreferences("live", MODE_PRIVATE).getInt("lens", 1);
-            if (want != 0) want = 1;
-            android.util.Log.i("LiveCamera", "DC-1 lens " + lens + ", wanted " + want);
-            if (lens >= 0 && want != lens) {
-                c.cmd(2001, "&par=0");
-                try {
-                    c.cmd(3028, "&par=" + want);
-                    lens = want;
-                } finally {
-                    c.cmd(2001, "&par=1");
-                }
-            }
             // Movie mode and live view on, as Viidure does; while recording the camera refuses
             // 2015 with -13 (already on), so a refusal of either is not an error.
             for (String[] m : new String[][] { { "3001", "&par=1" }, { "2015", "&par=1" } }) {
@@ -1365,6 +1373,24 @@ public class LiveActivity extends AppCompatActivity {
                 } catch (IOException e) {
                     if (!e.getMessage().startsWith("Camera refused")) throw e;
                 }
+            }
+            // Then the lens (after movie mode, which was seen to put the camera back in an inset
+            // view): one lens alone, the one swiped to last, the rear by default. The camera
+            // applies it when a recording starts, so stop and start recording around it.
+            int want = getSharedPreferences("live", MODE_PRIVATE).getInt("lens", 1);
+            if (want != 0) want = 1;
+            java.util.regex.Matcher now3028 = java.util.regex.Pattern.compile("<Cmd>3028</Cmd>\\s*<Status>(\\d+)</Status>").matcher(c.cmd(3014));
+            if (now3028.find()) lens = Integer.parseInt(now3028.group(1));
+            android.util.Log.i("LiveCamera", "DC-1 lens " + lens + ", wanted " + want);
+            if (lens >= 0 && lens != want) { // a recording gap of a second or two, so only when needed
+                c.cmd(2001, "&par=0");
+                try {
+                    c.cmd(3028, "&par=" + want);
+                    lens = want;
+                } finally {
+                    c.cmd(2001, "&par=1");
+                }
+                reportLens(c);
             }
             List<String> links = c.liveLinks();
             if (!beating) {
