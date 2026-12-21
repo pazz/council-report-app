@@ -694,10 +694,14 @@ public class LiveActivity extends AppCompatActivity {
         private final int slop;
         private float x0, y0;
         private int kind, steps;
+        private View heldPad;
         private final Runnable held = () -> {
             if (kind != NONE) return;
-            kind = HELD; // holding the Phone pad: a photo at once, without the camera screen
-            fire(phonePad, LiveActivity.this::phonePhoto);
+            kind = HELD;
+            // Holding the Phone pad: a photo at once, without the camera screen. Holding Helmet: a
+            // high-resolution photo (the DC-1's photo mode, with a gap in the recording).
+            if (heldPad == phonePad) fire(phonePad, LiveActivity.this::phonePhoto);
+            else fire(helmet, LiveActivity.this::helmetPhotoHigh);
         };
 
         Edges(Context ctx) {
@@ -730,7 +734,8 @@ public class LiveActivity extends AppCompatActivity {
                     kind = NONE;
                     steps = 0;
                     removeCallbacks(held);
-                    if (nearest(x0, y0) == phonePad) postDelayed(held, 450);
+                    heldPad = nearest(x0, y0);
+                    if (heldPad == phonePad || (heldPad == helmet && cam != null && helmet.isEnabled())) postDelayed(held, 450);
                     return false;
                 case android.view.MotionEvent.ACTION_MOVE:
                     if (kind == HELD) return true;
@@ -1072,21 +1077,7 @@ public class LiveActivity extends AppCompatActivity {
         java.util.regex.Matcher m0 = p3028.matcher(c.cmd(3014));
         int from = m0.find() ? Integer.parseInt(m0.group(1)) : -1;
         for (int i = 0; i < 4; i++) {
-            // Right after a recording starts the camera refuses to stop it (-13): wait and retry.
-            for (int t = 0; ; t++) {
-                try {
-                    c.cmd(2001, "&par=0");
-                    break;
-                } catch (IOException e) {
-                    if (t >= 8 || !String.valueOf(e.getMessage()).startsWith("Camera refused")) throw e;
-                    try {
-                        Thread.sleep(1000);
-                    } catch (InterruptedException x) {
-                        Thread.currentThread().interrupt();
-                        throw new IOException("interrupted");
-                    }
-                }
-            }
+            stopRecording(c);
             try {
                 // All the steps still needed in one stop: tried first, as each stop costs 3 to 5 s.
                 int steps = i == 0 && from >= 0 ? Math.max(1, Math.floorMod(want - from, 4)) : 1;
@@ -1763,6 +1754,88 @@ public class LiveActivity extends AppCompatActivity {
         }
         if (best != null && Math.abs(best.getTime() - at.getTime()) < 60_000) return best;
         return System.currentTimeMillis() - at.getTime() < 60_000 ? positionFor(null) : null;
+    }
+
+    // Stops the DC-1's recording; right after a start it refuses (-13) for a second or two.
+    private static void stopRecording(Dc1 c) throws IOException {
+        for (int t = 0; ; t++) {
+            try {
+                c.cmd(2001, "&par=0");
+                return;
+            } catch (IOException e) {
+                if (t >= 8 || !String.valueOf(e.getMessage()).startsWith("Camera refused")) throw e;
+                try {
+                    Thread.sleep(1000);
+                } catch (InterruptedException x) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("interrupted");
+                }
+            }
+        }
+    }
+
+    // A photo in the DC-1's photo mode: 2048x1536 and less compressed than the 1920x1080 frames it
+    // takes while recording (tested 21 December), but recording stops for a few seconds and the
+    // photo has no date stamp. Both lenses, as A and B, fetched as usual.
+    private void helmetPhotoHigh() {
+        Dc1 c = cam;
+        if (c == null || h68 != null) {
+            helmetPhoto();
+            return;
+        }
+        Date at = new Date();
+        Location where = freshFix();
+        say("High-res helmet photo…");
+        freeze();
+        io.execute(() -> {
+            try {
+                if (!cardRead) {
+                    onCard.addAll(c.photoFolder());
+                    cardRead = true;
+                }
+                shutterAt = at;
+                shutterWhere = where;
+                stopRecording(c);
+                try {
+                    c.cmd(3001, "&par=0"); // photo mode
+                    try {
+                        c.cmd(1001); // answers once the photo is on the card
+                        buzz(40);
+                        flashNow();
+                    } finally {
+                        c.cmd(3001, "&par=1"); // movie mode, which may reset the lens view
+                        java.util.regex.Matcher m = java.util.regex.Pattern.compile("<Cmd>3028</Cmd>\\s*<Status>(\\d+)</Status>").matcher(c.cmd(3014));
+                        int now = m.find() ? Integer.parseInt(m.group(1)) : -1;
+                        int want = wantLens >= 0 ? wantLens : 1;
+                        if (now >= 0 && now != want) for (int k = 0; k < Math.floorMod(want - now, 4); k++) c.cmd(3028, "&par=" + want);
+                    }
+                } finally {
+                    c.cmd(2001, "&par=1"); // recording back on, whatever happened
+                    try {
+                        c.cmd(2015, "&par=1");
+                    } catch (IOException e) {
+                        // -13: on already
+                    }
+                    List<String> p = playing;
+                    if (p != null) play(p);
+                }
+                say("High-res photo taken, fetching…");
+            } catch (IOException e) {
+                shutterAt = null;
+                say("High-res photo failed: " + e.getMessage());
+                return;
+            }
+            for (int i = 1; i <= 8; i++)
+                beat.schedule(() -> {
+                    if (shutterAt != null) checkCard();
+                }, 600L * i, TimeUnit.MILLISECONDS);
+            beat.schedule(() -> {
+                if (shutterAt == at) {
+                    shutterAt = null;
+                    say("Helmet photo is on the card, but did not come through");
+                }
+            }, 8000, TimeUnit.MILLISECONDS);
+        });
     }
 
     private void helmetPhoto() {
