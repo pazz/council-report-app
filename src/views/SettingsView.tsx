@@ -186,9 +186,10 @@ export function SettingsView() {
         </button>
         <label className="button">
           Restore backup
+          {/* No accept filter in the app: Android's picker knows no type for .jsonl and greys the file out. */}
           <input
             type="file"
-            accept=".jsonl,.json,application/json,application/x-ndjson"
+            accept={isNative ? undefined : '.jsonl,.json,application/json,application/x-ndjson'}
             hidden
             onChange={(e) => void restore(e.target.files?.[0])}
           />
