@@ -1,6 +1,6 @@
 # bayehngs H68A helmet camera (Wi-Fi `CAMH68-…`): what is known
 
-Work in progress (21 December 2026). This camera is **not** supported yet.
+Work in progress (21 December 2026). This camera is **not** supported in the app yet, but the live view and taking a photo both work by hand (see "Working by hand").
 
 ## Camera and app
 
@@ -31,13 +31,23 @@ Recorded with PCAPdroid. Its VPN rewrites source ports, so the camera's answers 
 | `FDWN 20 00 50 00 00 00` (3 times)                                       | 20001 | ?                                    |
 | `FDWN 00 00 01 00 00 00` every 0.25 s                                    | 20001 | heartbeat                            |
 
-## Replaying it by hand fails
+## Working by hand
 
-`nc` from `adb shell`, with mobile data off, replaying the same sequence, sent from the fixed ports 20000 and 20001, with the time message included:
+Found by reading `libJoyWifiCamera.so` (arm64) with `aarch64-linux-gnu-objdump` (Debian package `binutils-aarch64-linux-gnu`).
 
-- the TCP connection opens, but no data arrives;
-- no UDP answer arrives on 20000, 20001, 10901 or 25000.
+- **The camera is a GeneralPlus chip** (the library's "GP" and "4225" code, GPCV4225). Its type is 11 in the library: `naInit_Re` calls `F_GP_InitA`, and then `Connect_GPH264` opens TCP 8080.
+- **Messages:** sent by `send_cmd_udp`, each from a new socket with a random source port, to the camera's port. The app also listens on its own UDP ports 20000, 20001 and 25000 for the camera's messages, which go only to the app's screens; the camera needs no answer.
+- **JHCMD messages are 7 bytes:** `"JHCMD"` plus two bytes.
+  - `10 00`, then `20 00`: start, sent by `F_GP_InitA` with 25 ms between them.
+  - `d0 01`: keep the video coming (`F_SentRTPHeartBeep`); `F_GP_InitA` sends it twice.
+  - `d0 02`: stop the video (`F_SentRTPStop`).
+  - **`00 01`: take a photo on the camera's card.** Tested on 21 December: a new full-size photo appeared on the card, and I deleted it with the app. The app's own photo button does **not** send this to this camera type; it only saves the stream's current frame (1088×624) on the phone.
+- **Live view, as tested** (`nc` from `adb shell`, mobile data off):
+  1. `FDWN 20 00 2c 00 08 00 01 00 00 00 00 00 00 00` and `FDWN 01 00 01 00 01 00 00` to 20001;
+  2. `JHCMD 10 00`, `JHCMD 20 00`, `JHCMD d0 01` to 20000;
+  3. connect TCP 8080 and **keep the connection fully open**. A client that half-closes it (`nc` with its input at end-of-file) gets nothing; that was why the first replays failed;
+  4. keep sending `FDWN 00 00 01 00 00 00` to 20001 and `JHCMD d0 01` to 20000.
 
-Something is still missing. The camera may need an answer from the phone, or a step that PCAPdroid could not see. **Next step:** read the library's send code (`MySocket_GKA`, `F_StartReadUdp20001`, `doReceiveUdp20001_cmd`) with a disassembler, or record without the port rewriting (that needs root or a capture outside the phone).
+  It gave 1.2 MB in 6 s: H.264 High profile, 1088×624, about 18 frames a second, with the camera's date stamp burnt in. The stream can start between key frames, so the decoder has to wait for the next SPS and PPS.
 
-**Not recorded yet:** taking a photo, recording, and the file list and downloads.
+- **Still to find:** which of the FDWN messages are really needed; the file list (`na4225_GetFileList` builds FDWN messages, and `na4225_SetMode` switches to playback); the download (`na4225StartDonwLoad`, over TCP).
