@@ -1127,6 +1127,9 @@ public class LiveActivity extends AppCompatActivity {
         lens = next;
         say(lensLabel() + "…");
         lens = was;
+        // Keep the last picture until the new stream's first frame (play below): the camera steps
+        // through the inset views on the way.
+        freeze();
         io.execute(() -> {
             try {
                 int got = setLens(c, next);
