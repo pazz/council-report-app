@@ -1052,6 +1052,7 @@ public class LiveActivity extends AppCompatActivity {
     // 2 front big with rear as an inset, 3 rear big with front as an inset (3 is missing from the
     // camera's own list, 3031, but its button cycles through it). -1 until read from the camera.
     private volatile int lens = -1;
+    private volatile int wantLens = 1; // the lens to keep on rejoining: the rear alone until a swipe
     private View lensBtn;
 
     private String lensLabel() {
@@ -1132,9 +1133,9 @@ public class LiveActivity extends AppCompatActivity {
         freeze();
         io.execute(() -> {
             try {
+                wantLens = next;
                 int got = setLens(c, next);
                 lens = got;
-                getSharedPreferences("live", MODE_PRIVATE).edit().putInt("lens", next).apply(); // used again on connecting
                 List<String> p = playing;
                 if (p != null) play(p);
             } catch (IOException e) {
@@ -1405,10 +1406,9 @@ public class LiveActivity extends AppCompatActivity {
                 }
             }
             // Then the lens (after movie mode, which was seen to put the camera back in an inset
-            // view): one lens alone, the one swiped to last, the rear by default. The camera
+            // view): the rear lens alone. The camera
             // applies it when a recording starts, so stop and start recording around it.
-            int want = getSharedPreferences("live", MODE_PRIVATE).getInt("lens", 1);
-            if (want != 0) want = 1;
+            int want = wantLens; // the rear when the live view opens; a swipe changes it until it closes
             java.util.regex.Matcher now3028 = java.util.regex.Pattern.compile("<Cmd>3028</Cmd>\\s*<Status>(\\d+)</Status>").matcher(c.cmd(3014));
             if (now3028.find()) lens = Integer.parseInt(now3028.group(1));
             android.util.Log.i("LiveCamera", "DC-1 lens " + lens + ", wanted " + want);
