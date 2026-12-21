@@ -65,7 +65,7 @@ export const helmetRef = (file: string) => (file.startsWith('h68_') ? 'h68:' + f
 
 const fromBase64 = (b64: string, type: string) => new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type })
 
-// The photos on the connected camera (the DC-1's front lens only: each photo is a pair).
+// The photos on the connected camera (the DC-1's both lenses: each photo is a pair, …A and …B).
 export async function cameraPhotos(): Promise<CameraPhoto[]> {
   if (state.kind === 'h68') {
     const { photos } = await plugin.h68Photos()
@@ -79,7 +79,7 @@ export async function cameraPhotos(): Promise<CameraPhoto[]> {
       },
     }))
   }
-  return (await camera.photos('A')).map((f) => ({
+  return (await camera.photos('both')).map((f) => ({
     name: f.name,
     ref: 'dc1:' + f.name,
     takenAt: timeFromName(f.name),

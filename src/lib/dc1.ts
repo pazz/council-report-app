@@ -77,8 +77,11 @@ export class Dc1 {
     return parseFileList(await this.transport.get('/?custom=1&cmd=3015'))
   }
 
-  async photos(lens: 'A' | 'B' = 'A'): Promise<Dc1File[]> {
-    return (await this.files()).filter((f) => f.folder === 'Photo' && f.lens === lens).sort((a, b) => a.name.localeCompare(b.name))
+  // The photos of one lens, or of both (each photo is a pair: …A front, …B rear).
+  async photos(lens: 'A' | 'B' | 'both' = 'A'): Promise<Dc1File[]> {
+    return (await this.files())
+      .filter((f) => f.folder === 'Photo' && (lens === 'both' || f.lens === lens))
+      .sort((a, b) => a.name.localeCompare(b.name))
   }
 
   download = (file: Dc1File) => this.transport.download(file.path)

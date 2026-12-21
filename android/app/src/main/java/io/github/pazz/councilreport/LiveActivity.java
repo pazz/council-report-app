@@ -1662,7 +1662,7 @@ public class LiveActivity extends AppCompatActivity {
     // The camera announces nothing when a photo is taken (port 3333 sends only status), so the app looks
     // at the photo folder: every 5 s, at once when the live stream stalls (it does on every photo, from
     // the remote too), and after its own shutter. Each photo is a pair: ...A.JPG and ...B.JPG, one per
-    // lens; the app takes the A one, as "Fetch new photos" does.
+    // lens; the app takes both, as "Fetch new photos" does.
     private final Set<String> onCard = new HashSet<>();
     private boolean cardRead;
     private volatile Date shutterAt; // the app's own shutter waiting for its photo: its time and position
@@ -1701,6 +1701,15 @@ public class LiveActivity extends AppCompatActivity {
                     c.download(n, f);
                     note(f, at, where, "helmet");
                     onCard.add(n);
+                    // The other lens's photo of the same moment: the same clock time, ending B.JPG
+                    // (its number is the next one). Same time and place, so the same sighting.
+                    for (String b : now)
+                        if (b.endsWith("B.JPG") && b.startsWith(n.substring(0, 15)) && !onCard.contains(b)) {
+                            File fb = new File(inbox(), b);
+                            c.download(b, fb);
+                            note(fb, at, where, "helmet");
+                            onCard.add(b);
+                        }
                     say((mine ? "Helmet photo saved" : "Remote photo saved") + (where == null ? " (no position)" : ""));
                     savedBuzz(where != null);
                     showThumb(f);
