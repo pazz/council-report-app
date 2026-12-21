@@ -64,8 +64,12 @@ import org.json.JSONObject;
  */
 public class LiveActivity extends AppCompatActivity {
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService io = Executors.newSingleThreadExecutor();
-    private final ScheduledExecutorService beat = Executors.newSingleThreadScheduledExecutor();
+    // Both drop work handed to them once onDestroy has shut them down: a camera can join just as
+    // the live view closes, and its set-up (on io) then schedules the heartbeat (on beat).
+    private final ExecutorService io = new java.util.concurrent.ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
+        new java.util.concurrent.LinkedBlockingQueue<>(), new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
+    private final ScheduledExecutorService beat = new java.util.concurrent.ScheduledThreadPoolExecutor(1,
+        new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
     private final List<ExoPlayer> players = new ArrayList<>();
     private boolean beating;
     private volatile Dc1 cam;

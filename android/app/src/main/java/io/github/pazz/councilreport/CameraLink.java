@@ -85,6 +85,7 @@ final class CameraLink {
     private static ConnectivityManager.NetworkCallback callback; // the open request, if any
     private static volatile Network network;
     private static volatile boolean notFound; // a first-time request ended without a camera
+    private static volatile boolean guessed; // pick() fell back to the camera used last
     private static final Runnable reopen = CameraLink::open;
 
     private CameraLink() {}
@@ -163,6 +164,7 @@ final class CameraLink {
 
     // The user's choice; on "auto", a camera the phone's last Wi-Fi scan saw (the strongest), or the one used last.
     private static Kind pick() {
+        guessed = false;
         Kind chosen = Kind.of(choice());
         if (chosen != null) return chosen;
         Kind seen = null;
@@ -193,6 +195,7 @@ final class CameraLink {
         } catch (SecurityException ignored) {
             // not readable
         }
+        guessed = true;
         Kind last = Kind.of(known.getString("last", null));
         return last != null ? last : Kind.DC1;
     }
@@ -241,6 +244,7 @@ final class CameraLink {
 
     private static void open() {
         Kind k = pick();
+        boolean guess = guessed;
         String ssid = known.getString(ssidKey(k), null), bssid = known.getString(bssidKey(k), null);
         boolean exact = ssid != null && bssid != null;
         WifiNetworkSpecifier.Builder spec = new WifiNetworkSpecifier.Builder().setWpa2Passphrase(PASSWORD);
@@ -289,9 +293,11 @@ final class CameraLink {
             kind = k;
             asking = !exact;
         }
-        // A known camera: give up after 20 s and ask again (its Wi-Fi may be off). The first
-        // time, leave the user two minutes to switch the camera on and pick it.
-        cm.requestNetwork(req, cb, exact ? 20_000 : 120_000);
+        // A known camera: give up after 20 s and ask again (its Wi-Fi may be off); after 6 s if
+        // it was only a guess, as the scan started by pick() may show the other camera by then
+        // (a known camera joins in 2 to 4 s). The first time, leave the user two minutes to
+        // switch the camera on and pick it.
+        cm.requestNetwork(req, cb, !exact ? 120_000 : guess ? 6_000 : 20_000);
     }
 
     private static void down(ConnectivityManager.NetworkCallback cb) {
