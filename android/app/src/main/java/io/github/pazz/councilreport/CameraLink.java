@@ -15,6 +15,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PatternMatcher;
 import androidx.annotation.NonNull;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -40,7 +41,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *
  * Two cameras are known: the Techalogic DC-1 (Wi-Fi DC-1_…) and the bayehngs H68A (CAMH68-…),
  * both with the password 12345678. Which one to join is the user's choice in Settings, or by
- * default whichever the phone's last Wi-Fi scan saw; failing that, the one used last.
+ * default ("auto") by priority: the one joined last, then the DC-1, then any other, with
+ * cameras the phone can see first (see pick).
  */
 final class CameraLink {
 
@@ -85,7 +87,8 @@ final class CameraLink {
     private static ConnectivityManager.NetworkCallback callback; // the open request, if any
     private static volatile Network network;
     private static volatile boolean notFound; // a first-time request ended without a camera
-    private static volatile boolean guessed; // pick() fell back to the camera used last
+    private static volatile boolean guessed; // pick() saw no camera and took turns
+    private static volatile int turn; // whose turn it is when guessing; back to 0 once one is joined
     private static final Runnable reopen = CameraLink::open;
 
     private CameraLink() {}
@@ -162,42 +165,48 @@ final class CameraLink {
         main.post(reopen);
     }
 
-    // The user's choice; on "auto", a camera the phone's last Wi-Fi scan saw (the strongest), or the one used last.
+    // The user's choice; on "auto", by priority: the camera joined last, then the DC-1, then any
+    // other. A camera the phone can see (its last Wi-Fi scan, or the phone's own Wi-Fi) comes
+    // before one it cannot. When it sees none, the joined-before cameras are tried in that order,
+    // one after another (guessed: a short try), so a camera switched on later is still found.
     private static Kind pick() {
         guessed = false;
         Kind chosen = Kind.of(choice());
         if (chosen != null) return chosen;
-        Kind seen = null;
-        int best = Integer.MIN_VALUE;
+        List<Kind> order = new ArrayList<>();
+        Kind last = Kind.of(known.getString("last", null));
+        if (last != null) order.add(last);
+        for (Kind k : Kind.values()) if (!order.contains(k)) order.add(k); // DC1 is first in Kind
+        Set<Kind> seen = new HashSet<>();
         try {
             long now = android.os.SystemClock.elapsedRealtime() * 1000;
             for (ScanResult r : wifi.getScanResults()) {
                 if (now - r.timestamp > 120_000_000L) continue; // older than 2 minutes
                 String ssid = r.getWifiSsid() != null ? r.getWifiSsid().toString().replace("\"", "") : "";
-                for (Kind k : Kind.values())
-                    if (ssid.startsWith(k.prefix) && r.level > best) {
-                        best = r.level;
-                        seen = k;
-                    }
+                for (Kind k : Kind.values()) if (ssid.startsWith(k.prefix)) seen.add(k);
             }
             //noinspection deprecation
             wifi.startScan(); // for the next look (Android allows a few a minute)
         } catch (SecurityException ignored) {
             // no location permission: the scan is not readable
         }
-        if (seen != null) return seen;
         // The phone's own Wi-Fi may be the camera's (joined in Settings, or for the camera's app).
         try {
             //noinspection deprecation
             WifiInfo w = wifi.getConnectionInfo();
             String ssid = w != null && w.getSSID() != null ? w.getSSID().replace("\"", "") : "";
-            for (Kind k : Kind.values()) if (ssid.startsWith(k.prefix)) return k;
+            for (Kind k : Kind.values()) if (ssid.startsWith(k.prefix)) seen.add(k);
         } catch (SecurityException ignored) {
             // not readable
         }
+        for (Kind k : order) if (seen.contains(k)) return k;
+        // None in sight: take turns among the cameras joined before (never the first-time dialog
+        // by guesswork); with none joined yet, look for the DC-1 as before.
+        List<Kind> joined = new ArrayList<>();
+        for (Kind k : order) if (known.getString(ssidKey(k), null) != null && known.getString(bssidKey(k), null) != null) joined.add(k);
+        if (joined.isEmpty()) return Kind.DC1;
         guessed = true;
-        Kind last = Kind.of(known.getString("last", null));
-        return last != null ? last : Kind.DC1;
+        return joined.get(turn % joined.size());
     }
 
     private static String ssidKey(Kind k) {
@@ -245,6 +254,7 @@ final class CameraLink {
     private static void open() {
         Kind k = pick();
         boolean guess = guessed;
+        if (guess) turn++;
         String ssid = known.getString(ssidKey(k), null), bssid = known.getString(bssidKey(k), null);
         boolean exact = ssid != null && bssid != null;
         WifiNetworkSpecifier.Builder spec = new WifiNetworkSpecifier.Builder().setWpa2Passphrase(PASSWORD);
@@ -263,6 +273,7 @@ final class CameraLink {
                     if (callback != this) return;
                     network = n;
                 }
+                turn = 0;
                 known.edit().putString("last", k.id()).apply();
                 tell(n);
             }
