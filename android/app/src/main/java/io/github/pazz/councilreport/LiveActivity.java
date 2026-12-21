@@ -1069,7 +1069,21 @@ public class LiveActivity extends AppCompatActivity {
         int now = -1;
         java.util.regex.Pattern p3028 = java.util.regex.Pattern.compile("<Cmd>3028</Cmd>\\s*<Status>(\\d+)</Status>");
         for (int i = 0; i < 4; i++) {
-            c.cmd(2001, "&par=0");
+            // Right after a recording starts the camera refuses to stop it (-13): wait and retry.
+            for (int t = 0; ; t++) {
+                try {
+                    c.cmd(2001, "&par=0");
+                    break;
+                } catch (IOException e) {
+                    if (t >= 8 || !String.valueOf(e.getMessage()).startsWith("Camera refused")) throw e;
+                    try {
+                        Thread.sleep(1000);
+                    } catch (InterruptedException x) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("interrupted");
+                    }
+                }
+            }
             try {
                 c.cmd(3028, "&par=" + want);
             } finally {
