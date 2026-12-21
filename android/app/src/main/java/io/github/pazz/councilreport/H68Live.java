@@ -69,11 +69,22 @@ final class H68Live {
     private int width = 1088, height = 624;
 
     private void run() {
+        try {
+            // A connection that brings nothing within 1.5 s is tried again at once.
+            while (running && !stream()) Log.i("H68Live", "no data, connecting again");
+        } finally {
+            release();
+        }
+    }
+
+    /** One connection; false if it brought no data at all. */
+    private boolean stream() {
+        boolean any = false;
         try (Socket s = network.getSocketFactory().createSocket()) {
             socket = s;
-            s.connect(new InetSocketAddress(H68.HOST, H68.LIVE_PORT), 3000);
-            s.setSoTimeout(4000);
             s.setReceiveBufferSize(1 << 20);
+            s.connect(new InetSocketAddress(H68.HOST, H68.LIVE_PORT), 3000);
+            s.setSoTimeout(1500);
             // Never shut the output down: the camera stops sending to a half-closed connection.
             InputStream in = s.getInputStream();
             Log.i("H68Live", "connected");
@@ -87,6 +98,10 @@ final class H68Live {
                 }
                 int r = in.read(buf, len, buf.length - len);
                 if (r < 0) break;
+                if (!any) {
+                    any = true;
+                    s.setSoTimeout(4000);
+                }
                 int from = Math.max(0, len - 3);
                 len += r;
                 // Split at start codes (00 00 01; a 4-byte one leaves a zero, trimmed below).
@@ -107,10 +122,9 @@ final class H68Live {
                 if (nalStart >= 0) nalStart = 0;
             }
         } catch (IOException e) {
-            if (running) Log.w("H68Live", "stream: " + e.getMessage());
-        } finally {
-            release();
+            if (running && any) Log.w("H68Live", "stream: " + e.getMessage());
         }
+        return any || !running;
     }
 
     private void nal(byte[] b, int at, int n) {

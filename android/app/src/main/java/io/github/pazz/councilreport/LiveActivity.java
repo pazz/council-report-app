@@ -1456,9 +1456,10 @@ public class LiveActivity extends AppCompatActivity {
         public void run() {
             main.postDelayed(this, 1000);
             if (h68 != null) {
-                // The H68's stream: restart it when no picture came for 3 s (not while a photo is fetched).
+                // The H68's stream: restart it when no picture came for 5 s (not while a photo is
+                // fetched). A connection that brings no data at all is retried by H68Live itself.
                 long now = System.currentTimeMillis();
-                if (h68Live != null && !h68Busy && now - h68FrameAt > 3000) {
+                if (h68Live != null && !h68Busy && now - h68FrameAt > 5000) {
                     android.util.Log.w("H68Live", "stream stalled, restarting");
                     freeze();
                     restartH68();
@@ -1819,7 +1820,8 @@ public class LiveActivity extends AppCompatActivity {
     // Again after a stall or a fetch: the start messages, then a new connection.
     private void restartH68() {
         h68FrameAt = System.currentTimeMillis();
-        io.execute(() -> {
+        // On the heartbeat thread: the io thread may still be placing a fetched photo.
+        beat.execute(() -> {
             H68 h = h68;
             if (h == null) return;
             try {
@@ -1875,19 +1877,35 @@ public class LiveActivity extends AppCompatActivity {
             fetched = true;
             h68Busy = true;
             main.post(this::freeze);
-            for (H68.Entry e : h.photos(h68Count + 1)) {
-                boolean mine = shutterAt != null;
-                Date at = mine ? shutterAt : e.time;
-                Location where = mine ? positionFor(shutterWhere) : positionAt(at);
-                shutterAt = null;
-                File f = new File(inbox(), "h68_" + e.ref().substring(4));
-                h.download(e, f);
+            long t0 = System.currentTimeMillis();
+            // One stay in playback mode for the list and all downloads; positions afterwards
+            // (finding one can take seconds, and the camera streams again meanwhile).
+            List<Object[]> saved = h.playback(() -> {
+                List<Object[]> files = new ArrayList<>();
+                for (H68.Entry e : h.photos(h68Count + 1)) {
+                    File f = new File(inbox(), "h68_" + e.ref().substring(4));
+                    h.download(e, f);
+                    boolean mine = shutterAt != null;
+                    files.add(new Object[] { f, mine ? shutterAt : e.time, mine ? shutterWhere : null, mine });
+                    shutterAt = null;
+                }
+                return files;
+            });
+            android.util.Log.i("H68Live", "fetched " + saved.size() + " in " + (System.currentTimeMillis() - t0) + " ms");
+            h68Count = count;
+            h68Busy = false;
+            fetched = false;
+            restartH68(); // the picture comes back while the photos are placed
+            for (Object[] o : saved) {
+                File f = (File) o[0];
+                Date at = (Date) o[1];
+                boolean mine = (Boolean) o[3];
+                Location where = mine ? positionFor((Location) o[2]) : positionAt(at);
                 note(f, at, where, "helmet");
                 say((mine ? "Helmet photo saved" : "Camera photo saved") + (where == null ? " (no position)" : ""));
                 savedBuzz(where != null);
                 showThumb(f);
             }
-            h68Count = count;
         } catch (IOException | RuntimeException e) {
             android.util.Log.w("H68Live", "photos: " + e);
             if (fetched) {

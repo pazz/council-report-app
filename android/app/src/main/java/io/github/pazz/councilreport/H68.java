@@ -207,12 +207,18 @@ final class H68 {
         return s;
     }
 
+    private long modeChangedAt; // when the camera last switched modes
+    private int playbackDepth; // nested playback() calls
+
     /** Camera mode (0) or playback mode (1), waiting until the camera reports it. */
     synchronized void setMode(int mode) throws IOException {
         for (int i = 0; i < 10; i++) {
             send(fdwnMessage(1, 1, 1, new byte[] { (byte) mode }));
             sleep(100);
-            if (status().mode == mode) return;
+            if (status().mode == mode) {
+                modeChangedAt = System.currentTimeMillis();
+                return;
+            }
             sleep(150);
         }
         throw new IOException("The camera did not switch to " + (mode == 1 ? "playback" : "camera") + " mode.");
@@ -237,7 +243,10 @@ final class H68 {
     /** The messages Sports Camera sends before it opens TCP 8080 (docs/h68-protocol.md, "Live view"). */
     synchronized void startLive() throws IOException {
         send(fdwnMessage(0x20, 0x2c, 8, new byte[] { 1, 0, 0, 0 }));
-        setMode(0);
+        if (status().mode != 0) setMode(0);
+        // A stream connection opened while the camera is still switching modes gets nothing.
+        long wait = modeChangedAt + 1500 - System.currentTimeMillis();
+        if (wait > 0) sleep(wait);
         setClock(new Date());
         jh(0x10, 0);
         sleep(25);
@@ -255,10 +264,34 @@ final class H68 {
         jh(0x00, 0x01);
     }
 
-    /** The photos numbered from {@code first} (1 is the oldest) to the last; switches to playback mode and back. */
-    synchronized List<Entry> photos(int first) throws IOException {
-        setMode(1);
+    interface Job<T> {
+        T run() throws IOException;
+    }
+
+    /**
+     * Runs {@code job} in playback mode (needed for the file list and downloads: in camera mode
+     * the list comes back empty and downloads send nothing), then back to camera mode. Nested
+     * calls switch only once.
+     */
+    synchronized <T> T playback(Job<T> job) throws IOException {
+        if (playbackDepth++ == 0) {
+            try {
+                setMode(1);
+            } catch (IOException e) {
+                playbackDepth = 0;
+                throw e;
+            }
+        }
         try {
+            return job.run();
+        } finally {
+            if (--playbackDepth == 0) setMode(0);
+        }
+    }
+
+    /** The photos numbered from {@code first} (1 is the oldest) to the last. */
+    synchronized List<Entry> photos(int first) throws IOException {
+        return playback(() -> {
             int count = status().photos;
             List<Entry> out = new ArrayList<>();
             // Pages of 10, as Sports Camera asks (from the oldest; the last page ends at the newest).
@@ -270,9 +303,7 @@ final class H68 {
             }
             out.sort((x, y) -> x.time.compareTo(y.time));
             return out;
-        } finally {
-            setMode(0);
-        }
+        });
     }
 
     // One page of the photo list; an answer without entries (seen right after a photo) is asked again.
@@ -310,9 +341,15 @@ final class H68 {
         return b.toString().trim();
     }
 
-    /** Copies a file from the card; switches to playback mode and back. */
+    /** Copies a file from the card. */
     synchronized void download(Entry e, File to) throws IOException {
-        setMode(1);
+        playback(() -> {
+            fetch(e, to);
+            return null;
+        });
+    }
+
+    private void fetch(Entry e, File to) throws IOException {
         try (Socket s = network.getSocketFactory().createSocket()) {
             s.connect(new InetSocketAddress(HOST, FILE_PORT), 3000);
             s.setSoTimeout(8000);
@@ -336,8 +373,6 @@ final class H68 {
             //noinspection ResultOfMethodCallIgnored
             to.delete();
             throw x;
-        } finally {
-            setMode(0);
         }
     }
 
