@@ -1221,11 +1221,30 @@ public class LiveActivity extends AppCompatActivity {
         if (thumb != null) thumb.setVisibility(View.GONE);
     };
 
+    // Two photos of one moment (the DC-1's front and rear) as one thumbnail, one above the other.
+    private void showThumb(File photo, File other) {
+        android.graphics.Bitmap a = thumbBitmap(photo), o = thumbBitmap(other);
+        if (a == null || o == null) {
+            showThumb(photo);
+            return;
+        }
+        android.graphics.Bitmap both = android.graphics.Bitmap.createBitmap(Math.max(a.getWidth(), o.getWidth()), a.getHeight() + o.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas cv = new android.graphics.Canvas(both);
+        cv.drawBitmap(a, 0, 0, null);
+        cv.drawBitmap(o, 0, a.getHeight(), null);
+        showThumb(both);
+    }
+
     private void showThumb(File photo) {
+        android.graphics.Bitmap b = thumbBitmap(photo);
+        if (b != null) showThumb(b);
+    }
+
+    private android.graphics.Bitmap thumbBitmap(File photo) {
         android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
         o.inSampleSize = 8;
         android.graphics.Bitmap raw = android.graphics.BitmapFactory.decodeFile(photo.getPath(), o);
-        if (raw == null) return;
+        if (raw == null) return null;
         // Phone photos are stored sideways with a rotation tag; turn the copy as the tag says.
         int turn = 0;
         try {
@@ -1240,7 +1259,10 @@ public class LiveActivity extends AppCompatActivity {
         }
         android.graphics.Matrix m = new android.graphics.Matrix();
         m.postRotate(turn);
-        android.graphics.Bitmap b = turn == 0 ? raw : android.graphics.Bitmap.createBitmap(raw, 0, 0, raw.getWidth(), raw.getHeight(), m, true);
+        return turn == 0 ? raw : android.graphics.Bitmap.createBitmap(raw, 0, 0, raw.getWidth(), raw.getHeight(), m, true);
+    }
+
+    private void showThumb(android.graphics.Bitmap b) {
         main.post(() -> {
             if (thumb == null) return;
             // The frame takes the photo's shape: 128 dp on the long side.
@@ -1703,16 +1725,19 @@ public class LiveActivity extends AppCompatActivity {
                     onCard.add(n);
                     // The other lens's photo of the same moment: the same clock time, ending B.JPG
                     // (its number is the next one). Same time and place, so the same sighting.
+                    File rear = null;
                     for (String b : now)
                         if (b.endsWith("B.JPG") && b.startsWith(n.substring(0, 15)) && !onCard.contains(b)) {
                             File fb = new File(inbox(), b);
                             c.download(b, fb);
                             note(fb, at, where, "helmet");
                             onCard.add(b);
+                            rear = fb;
                         }
-                    say((mine ? "Helmet photo saved" : "Remote photo saved") + (where == null ? " (no position)" : ""));
+                    say((mine ? "Helmet photo" : "Remote photo") + (rear != null ? "s saved (front and rear)" : " saved") + (where == null ? " (no position)" : ""));
                     savedBuzz(where != null);
-                    showThumb(f);
+                    if (rear != null) showThumb(f, rear);
+                    else showThumb(f);
                 }
             } catch (IOException e) {
                 android.util.Log.w("Dc1Live", "photo folder: " + e.getMessage());
