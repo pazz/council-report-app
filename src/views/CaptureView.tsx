@@ -4,9 +4,7 @@ import { db } from '../data/db'
 import { addSighting, setLocation } from '../data/store'
 import { currentPosition } from '../lib/geo'
 import { shrink } from '../lib/image'
-import { timeFromName } from '../lib/time'
-import { camera, connectHelmet, hasHelmetCamera, useHelmet } from '../lib/helmet'
-import type { Dc1File } from '../lib/dc1'
+import { cameraPhotos, connectHelmet, hasHelmetCamera, helmetRef, useHelmet, type CameraPhoto } from '../lib/helmet'
 import { SightingSheet } from '../components/SightingSheet'
 import { Place } from '../components/Place'
 import { useObjectUrl } from '../lib/useObjectUrl'
@@ -42,8 +40,9 @@ export function CaptureView() {
           item.lat,
           item.lon,
           undefined,
-          // Recorded like the photos fetched from the camera, so that they aren't fetched again.
-          item.source === 'helmet' ? 'dc1:' + item.path.split('/').pop() : undefined,
+          // Recorded like the photos fetched from the camera, so that they aren't fetched again:
+          // dc1:<name>, or for the H68 (inbox name h68_<time>_<name>) h68:<time>_<name>.
+          item.source === 'helmet' ? helmetRef(item.path.split('/').pop() ?? '') : undefined,
         )
       })
         .then((n) => n && setStatus(`Added ${n} photo${n === 1 ? '' : 's'} from the live view.`))
@@ -90,32 +89,25 @@ export function CaptureView() {
 
   // Photos taken with the camera's own or remote button, not yet in the app.
   const fetched = useLiveQuery(async () => new Set((await db.sightings.toArray()).map((s) => s.source).filter(Boolean)))
-  const [onCamera, setOnCamera] = useState<Dc1File[]>()
+  const [onCamera, setOnCamera] = useState<CameraPhoto[]>()
   useEffect(() => {
-    if (helmet.status === 'connected' && !busy) camera.photos('A').then(setOnCamera, () => setOnCamera(undefined))
+    if (helmet.status === 'connected' && !busy) cameraPhotos().then(setOnCamera, () => setOnCamera(undefined))
   }, [helmet.status, busy])
-  const fresh = (helmet.status === 'connected' && onCamera?.filter((f) => !fetched?.has('dc1:' + f.name))) || []
+  const fresh = (helmet.status === 'connected' && onCamera?.filter((f) => !fetched?.has(f.ref))) || []
 
   // Recent ones come in by themselves (below); older ones (the card keeps them for long) on request.
   const [opened] = useState(() => Date.now()) // when this screen opened
-  const isRecent = (f: Dc1File) => (timeFromName(f.name)?.getTime() ?? 0) > opened - RIDE_MS
+  const isRecent = (f: CameraPhoto) => (f.takenAt?.getTime() ?? 0) > opened - RIDE_MS
   const recent = fresh.filter(isRecent)
   const older = fresh.filter((f) => !isRecent(f))
 
-  const fetchFromCamera = async (list: Dc1File[]) => {
+  const fetchFromCamera = async (list: CameraPhoto[]) => {
     setBusy(true)
     let n = 0
     try {
       for (const f of list) {
         setStatus(`Fetching ${++n} of ${list.length} from the helmet camera…`)
-        await addSighting(
-          await shrink(await camera.download(f)),
-          timeFromName(f.name) ?? new Date(),
-          undefined,
-          undefined,
-          undefined,
-          'dc1:' + f.name,
-        )
+        await addSighting(await shrink(await f.download()), f.takenAt ?? new Date(), undefined, undefined, undefined, f.ref)
       }
       setStatus(`Fetched ${list.length} from the helmet camera. They have no location yet: see Sightings, “Needs a location”.`)
     } catch (e) {
@@ -129,9 +121,9 @@ export function CaptureView() {
   // per photo (a failed one is not tried again until the app restarts).
   const tried = useRef(new Set<string>())
   useEffect(() => {
-    const todo = recent.filter((f) => !tried.current.has(f.name))
+    const todo = recent.filter((f) => !tried.current.has(f.ref))
     if (busy || !todo.length) return
-    todo.forEach((f) => tried.current.add(f.name))
+    todo.forEach((f) => tried.current.add(f.ref))
     void fetchFromCamera(todo)
   })
 

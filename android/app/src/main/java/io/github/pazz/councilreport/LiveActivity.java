@@ -166,6 +166,7 @@ public class LiveActivity extends AppCompatActivity {
         // time stamp at the foot of the picture stay out of sight.
         if (upEdges) big.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_ZOOM);
         big.setPlayer(playing);
+        if (h68Live != null) attachH68(); // the H68's stream on the new view's surface
         int tall = upEdges ? Math.round(getResources().getDisplayMetrics().heightPixels * 1.08f) : -1;
         picture.addView(big, new FrameLayout.LayoutParams(-1, tall, Gravity.TOP));
         flash = new View(this);
@@ -176,7 +177,7 @@ public class LiveActivity extends AppCompatActivity {
         int shutter = 0x8CB3261E, surface = 0x59141415; // see-through over the picture
         View helmetPad = pad(R.drawable.ic_camera, "Helmet", shutter, this::helmetPhoto);
         helmet = helmetPad;
-        helmet.setEnabled(cam != null);
+        helmet.setEnabled(cam != null || h68 != null);
         // A tap opens the phone camera full screen (to see what is in the picture); holding the pad
         // takes a photo at once, without looking.
         phonePad = pad(R.drawable.ic_smartphone, phoneLabel(), surface, this::openCamera);
@@ -286,9 +287,9 @@ public class LiveActivity extends AppCompatActivity {
         status.setGravity(Gravity.CENTER);
         // After "not found", a tap asks Android again (and shows its dialog).
         status.setOnClickListener(v -> {
-            if (Dc1Link.notFound()) {
+            if (CameraLink.notFound()) {
                 say("Looking for the helmet camera…");
-                Dc1Link.hold(this);
+                CameraLink.hold(this);
             }
         });
         FrameLayout.LayoutParams sp = framed(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, dp(16));
@@ -1270,28 +1271,45 @@ public class LiveActivity extends AppCompatActivity {
         }
     }
 
-    // The camera link is the app's (Dc1Link): the web app may hold it already.
-    private final Dc1Link.Listener onLink = n -> {
+    // The camera link is the app's (CameraLink): the web app may hold it already.
+    private final CameraLink.Listener onLink = n -> {
+        android.util.Log.i("LiveCamera", "link " + n + " for " + CameraLink.kind());
         if (n != null) {
             if (n.equals(network)) return;
             network = n;
-            cam = new Dc1(n);
-            io.execute(this::setUp);
+            if (CameraLink.kind() == CameraLink.Kind.H68) {
+                cam = null;
+                io.execute(() -> {
+                    try {
+                        h68 = H68.on(n);
+                        setUpH68();
+                    } catch (IOException e) {
+                        say("Camera did not answer: " + e.getMessage());
+                    }
+                });
+            } else {
+                h68 = null;
+                cam = new Dc1(n);
+                io.execute(this::setUp);
+            }
         } else {
             cam = null;
+            h68 = null;
             network = null;
             helmet.setEnabled(false);
             lensBtn.setEnabled(false);
             stopVideo();
-            say(Dc1Link.notFound() ? "Camera not found. Press its button twice, then tap here." : "Camera Wi-Fi lost, rejoining…");
+            say(!CameraLink.notFound() ? "Camera Wi-Fi lost, rejoining…"
+                : CameraLink.kind() == CameraLink.Kind.H68 ? "Camera not found. Is its Wi-Fi on? Tap here to look again."
+                : "Camera not found. Press its button twice, then tap here.");
         }
     };
 
     private void connect() {
-        Dc1Link.init(this);
-        Dc1Link.addListener(onLink);
-        Dc1Link.hold(this);
-        Network n = Dc1Link.network();
+        CameraLink.init(this);
+        CameraLink.addListener(onLink);
+        CameraLink.hold(this);
+        Network n = CameraLink.network();
         if (n != null) onLink.onLink(n); // up already
     }
 
@@ -1310,7 +1328,7 @@ public class LiveActivity extends AppCompatActivity {
                     Thread.sleep(1000);
                 }
             }
-            Dc1Link.remember(mac);
+            CameraLink.remember(mac);
             Date now = new Date();
             c.cmd(3005, "&str=" + new SimpleDateFormat("yyyy-MM-dd", Locale.UK).format(now));
             c.cmd(3006, "&str=" + new SimpleDateFormat("HH:mm:ss", Locale.UK).format(now));
@@ -1437,6 +1455,16 @@ public class LiveActivity extends AppCompatActivity {
         @Override
         public void run() {
             main.postDelayed(this, 1000);
+            if (h68 != null) {
+                // The H68's stream: restart it when no picture came for 3 s (not while a photo is fetched).
+                long now = System.currentTimeMillis();
+                if (h68Live != null && !h68Busy && now - h68FrameAt > 3000) {
+                    android.util.Log.w("H68Live", "stream stalled, restarting");
+                    freeze();
+                    restartH68();
+                }
+                return;
+            }
             if (players.isEmpty() || playing == null) return;
             long pos = players.get(0).getCurrentPosition();
             long now = System.currentTimeMillis();
@@ -1487,6 +1515,7 @@ public class LiveActivity extends AppCompatActivity {
     }
 
     private void stopVideo() {
+        stopH68Stream();
         big.setPlayer(null);
         for (ExoPlayer p : players) p.release();
         players.clear();
@@ -1565,6 +1594,10 @@ public class LiveActivity extends AppCompatActivity {
             synchronized (onCard) {
                 checkQueued = false;
             }
+            if (h68 != null) {
+                checkCardH68();
+                return;
+            }
             Dc1 c = cam;
             if (c == null) return;
             try {
@@ -1615,6 +1648,10 @@ public class LiveActivity extends AppCompatActivity {
     }
 
     private void helmetPhoto() {
+        if (h68 != null) {
+            helmetPhotoH68();
+            return;
+        }
         Dc1 c = cam;
         if (c == null) return;
         Date at = new Date();
@@ -1695,6 +1732,211 @@ public class LiveActivity extends AppCompatActivity {
         });
     }
 
+    // ---- The bayehngs H68 (H68.java): its own stream (H68Live) decoded onto the player view's
+    // surface, without ExoPlayer. The camera tells nothing when a photo is taken, but its status
+    // (asked every second, which also keeps the stream coming) counts the photos on the card. A
+    // new one is fetched in playback mode, which stops the stream: it starts again afterwards.
+
+    private volatile H68 h68;
+    private H68Live h68Live; // on the main thread
+    private volatile long h68FrameAt; // when the last picture came
+    private volatile boolean h68Showing, h68Busy; // a picture since the stream started; fetching a photo
+    private volatile int h68Count = -1; // photos on the card, as last seen
+    private int h68Width = 1088, h68Height = 624;
+    private boolean beatingH68;
+    private int h68Beats;
+
+    private void setUpH68() {
+        H68 h = h68;
+        if (h == null) return;
+        try {
+            for (int i = 0; ; i++) {
+                try {
+                    h68Count = h.status().photos;
+                    android.util.Log.i("H68Live", "status: " + h68Count + " photos");
+                    break;
+                } catch (IOException e) {
+                    if (i >= 4 || h68 != h) throw e;
+                    Thread.sleep(1000);
+                }
+            }
+            h.startLive();
+            android.util.Log.i("H68Live", "started");
+            if (!beatingH68) {
+                beatingH68 = true;
+                beat.scheduleWithFixedDelay(() -> {
+                    H68 b = h68;
+                    if (b == null || h68Busy) return;
+                    try {
+                        if (h68Beats++ % 2 == 0) b.keepLive();
+                    } catch (IOException ignored) {
+                        // a missed one is harmless; the watchdog restarts a stalled stream
+                    }
+                    checkCard();
+                }, 1, 1, TimeUnit.SECONDS);
+            }
+            main.post(() -> {
+                if (h68 != h) return;
+                helmet.setEnabled(true);
+                startH68Stream();
+            });
+            say("Live");
+        } catch (IOException e) {
+            if (h68 == h) say("Camera did not answer: " + e.getMessage());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void startH68Stream() {
+        stopH68Stream();
+        Network n = network;
+        if (n == null || h68 == null) return;
+        h68FrameAt = System.currentTimeMillis(); // time for the first picture
+        h68Showing = false;
+        main.removeCallbacks(watchdog);
+        main.postDelayed(watchdog, 1000);
+        h68Live = new H68Live(n, null, (w, hgt) -> {
+            h68FrameAt = System.currentTimeMillis();
+            if (!h68Showing || w != h68Width || hgt != h68Height) {
+                h68Showing = true;
+                main.post(() -> {
+                    h68Width = w;
+                    h68Height = hgt;
+                    unfreeze();
+                    shape();
+                });
+            }
+        });
+        attachH68();
+    }
+
+    private void stopH68Stream() {
+        if (h68Live != null) h68Live.stop();
+        h68Live = null;
+    }
+
+    // Again after a stall or a fetch: the start messages, then a new connection.
+    private void restartH68() {
+        h68FrameAt = System.currentTimeMillis();
+        io.execute(() -> {
+            H68 h = h68;
+            if (h == null) return;
+            try {
+                h.startLive();
+            } catch (IOException e) {
+                android.util.Log.w("H68Live", "restart: " + e.getMessage());
+            }
+            main.post(() -> {
+                if (h68 == h) startH68Stream();
+            });
+        });
+    }
+
+    // The player view's own surface (no player is set), and the picture's shape for its frame.
+    private void attachH68() {
+        View shutter = big.findViewById(androidx.media3.ui.R.id.exo_shutter);
+        if (shutter != null) shutter.setVisibility(View.GONE);
+        shape();
+        View v = big.getVideoSurfaceView();
+        if (!(v instanceof android.view.SurfaceView)) return;
+        android.view.SurfaceHolder holder = ((android.view.SurfaceView) v).getHolder();
+        holder.addCallback(new android.view.SurfaceHolder.Callback() {
+            @Override
+            public void surfaceCreated(@NonNull android.view.SurfaceHolder sh) {
+                if (h68Live != null && big != null && big.getVideoSurfaceView() == v) h68Live.setSurface(sh.getSurface());
+            }
+
+            @Override
+            public void surfaceChanged(@NonNull android.view.SurfaceHolder sh, int format, int w, int hgt) {}
+
+            @Override
+            public void surfaceDestroyed(@NonNull android.view.SurfaceHolder sh) {
+                if (h68Live != null && big != null && big.getVideoSurfaceView() == v) h68Live.setSurface(null);
+            }
+        });
+        if (holder.getSurface() != null && holder.getSurface().isValid()) h68Live.setSurface(holder.getSurface());
+    }
+
+    private void shape() {
+        View frame = big.findViewById(androidx.media3.ui.R.id.exo_content_frame);
+        if (frame instanceof AspectRatioFrameLayout) ((AspectRatioFrameLayout) frame).setAspectRatio(h68Width / (float) h68Height);
+    }
+
+    // On the io thread (checkCard): fetch the photos added since the last look.
+    private void checkCardH68() {
+        H68 h = h68;
+        if (h == null) return;
+        boolean fetched = false;
+        try {
+            int count = h.status().photos;
+            if (h68Count < 0 || count < h68Count) h68Count = count; // the first look, or photos deleted
+            if (count <= h68Count) return;
+            fetched = true;
+            h68Busy = true;
+            main.post(this::freeze);
+            for (H68.Entry e : h.photos(h68Count + 1)) {
+                boolean mine = shutterAt != null;
+                Date at = mine ? shutterAt : e.time;
+                Location where = mine ? positionFor(shutterWhere) : positionAt(at);
+                shutterAt = null;
+                File f = new File(inbox(), "h68_" + e.ref().substring(4));
+                h.download(e, f);
+                note(f, at, where, "helmet");
+                say((mine ? "Helmet photo saved" : "Camera photo saved") + (where == null ? " (no position)" : ""));
+                savedBuzz(where != null);
+                showThumb(f);
+            }
+            h68Count = count;
+        } catch (IOException | RuntimeException e) {
+            android.util.Log.w("H68Live", "photos: " + e);
+            if (fetched) {
+                // Not again and again: the Capture tab can fetch it later.
+                say("Could not fetch the photo: " + e.getMessage());
+                try {
+                    h68Count = h.status().photos;
+                } catch (IOException ignored) {
+                    // looked at again next second
+                }
+            }
+        } finally {
+            if (fetched) {
+                h68Busy = false;
+                restartH68();
+            }
+        }
+    }
+
+    private void helmetPhotoH68() {
+        H68 h = h68;
+        if (h == null) return;
+        Date at = new Date();
+        Location where = freshFix();
+        say("Helmet photo…");
+        io.execute(() -> {
+            try {
+                shutterAt = at;
+                shutterWhere = where;
+                h.takePhoto();
+                say("Helmet photo taken, fetching…");
+                buzz(40);
+                flashNow();
+            } catch (IOException e) {
+                shutterAt = null;
+                say("Helmet photo failed: " + e.getMessage());
+                return;
+            }
+            // checkCard runs every second and finds it once the camera has saved it.
+            beat.schedule(() -> {
+                if (shutterAt == at) {
+                    shutterAt = null;
+                    say("Helmet photo is on the card, but did not come through");
+                }
+            }, 15, TimeUnit.SECONDS);
+        });
+    }
+
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -1711,7 +1953,7 @@ public class LiveActivity extends AppCompatActivity {
         stopVideo();
         if (lm != null) lm.removeUpdates(onFix);
         main.removeCallbacksAndMessages(null);
-        Dc1Link.removeListener(onLink);
-        Dc1Link.release(this);
+        CameraLink.removeListener(onLink);
+        CameraLink.release(this);
     }
 }

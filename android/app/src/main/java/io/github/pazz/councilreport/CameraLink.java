@@ -7,6 +7,9 @@ import android.net.MacAddress;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
+import android.net.wifi.ScanResult;
+import android.net.wifi.WifiInfo;
+import android.net.wifi.WifiManager;
 import android.net.wifi.WifiNetworkSpecifier;
 import android.os.Handler;
 import android.os.Looper;
@@ -19,7 +22,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * The app's one link to the helmet camera's Wi-Fi, shared by the web app (Dc1CameraPlugin) and
+ * The app's one link to a helmet camera's Wi-Fi, shared by the web app (Dc1CameraPlugin) and
  * the live view (LiveActivity). Android serves one network request of this kind at a time, and
  * two requests from the same app got in each other's way.
  *
@@ -34,11 +37,36 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * for again and again while its Wi-Fi is off. The state belongs to the process, not to an
  * activity: Android can recreate an activity at any time, and releasing the request then would
  * cancel the user's dialog.
+ *
+ * Two cameras are known: the Techalogic DC-1 (Wi-Fi DC-1_…) and the bayehngs H68A (CAMH68-…),
+ * both with the password 12345678. Which one to join is the user's choice in Settings, or by
+ * default whichever the phone's last Wi-Fi scan saw; failing that, the one used last.
  */
-final class Dc1Link {
+final class CameraLink {
 
-    static final String HOST = "192.168.1.254";
-    private static final String PASSWORD = "12345678", PREFIX = "DC-";
+    static final String HOST = "192.168.1.254"; // the DC-1
+    private static final String PASSWORD = "12345678";
+
+    /** The cameras the app knows, by the start of their Wi-Fi names. */
+    enum Kind {
+        DC1("DC-"),
+        H68("CAMH68");
+
+        final String prefix;
+
+        Kind(String prefix) {
+            this.prefix = prefix;
+        }
+
+        String id() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+
+        static Kind of(String id) {
+            for (Kind k : values()) if (k.id().equals(id)) return k;
+            return null;
+        }
+    }
 
     /** Told on the main thread when the link comes up (the network) or goes down (null). */
     interface Listener {
@@ -51,12 +79,15 @@ final class Dc1Link {
     private static final List<Listener> listeners = new CopyOnWriteArrayList<>();
     private static ConnectivityManager cm;
     private static SharedPreferences known; // the camera's SSID and BSSID, once seen
+    private static WifiManager wifi;
+    private static volatile Kind kind = Kind.DC1; // of the open request
+    private static volatile boolean asking; // the open request is a first-time one: Android's dialog
     private static ConnectivityManager.NetworkCallback callback; // the open request, if any
     private static volatile Network network;
     private static volatile boolean notFound; // a first-time request ended without a camera
-    private static final Runnable reopen = Dc1Link::open;
+    private static final Runnable reopen = CameraLink::open;
 
-    private Dc1Link() {}
+    private CameraLink() {}
 
     static void init(Context context) {
         synchronized (lock) {
@@ -64,6 +95,7 @@ final class Dc1Link {
             Context app = context.getApplicationContext();
             cm = (ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
             known = app.getSharedPreferences("dc1", Context.MODE_PRIVATE);
+            wifi = (WifiManager) app.getSystemService(Context.WIFI_SERVICE);
         }
     }
 
@@ -95,6 +127,82 @@ final class Dc1Link {
 
     static Network network() {
         return network;
+    }
+
+    /** True while Android's "Connect to device" dialog may be up (a camera not joined before). */
+    static boolean asking() {
+        return asking;
+    }
+
+    /** Which camera the link is for (or is looking for). */
+    static Kind kind() {
+        return kind;
+    }
+
+    /** The user's choice: "auto", "dc1" or "h68". */
+    static String choice() {
+        return known.getString("choice", "auto");
+    }
+
+    /** Sets the user's choice and, if the link is looking for or joined another camera, starts over. */
+    static void choose(String choice) {
+        if (!"dc1".equals(choice) && !"h68".equals(choice)) choice = "auto";
+        known.edit().putString("choice", choice).apply();
+        ConnectivityManager.NetworkCallback cb;
+        synchronized (lock) {
+            if (holders.isEmpty() || callback == null || pick() == kind) return;
+            cb = callback;
+            callback = null;
+            network = null;
+            notFound = false;
+        }
+        unregister(cb);
+        tell(null);
+        main.post(reopen);
+    }
+
+    // The user's choice; on "auto", a camera the phone's last Wi-Fi scan saw (the strongest), or the one used last.
+    private static Kind pick() {
+        Kind chosen = Kind.of(choice());
+        if (chosen != null) return chosen;
+        Kind seen = null;
+        int best = Integer.MIN_VALUE;
+        try {
+            long now = android.os.SystemClock.elapsedRealtime() * 1000;
+            for (ScanResult r : wifi.getScanResults()) {
+                if (now - r.timestamp > 120_000_000L) continue; // older than 2 minutes
+                String ssid = r.getWifiSsid() != null ? r.getWifiSsid().toString().replace("\"", "") : "";
+                for (Kind k : Kind.values())
+                    if (ssid.startsWith(k.prefix) && r.level > best) {
+                        best = r.level;
+                        seen = k;
+                    }
+            }
+            //noinspection deprecation
+            wifi.startScan(); // for the next look (Android allows a few a minute)
+        } catch (SecurityException ignored) {
+            // no location permission: the scan is not readable
+        }
+        if (seen != null) return seen;
+        // The phone's own Wi-Fi may be the camera's (joined in Settings, or for the camera's app).
+        try {
+            //noinspection deprecation
+            WifiInfo w = wifi.getConnectionInfo();
+            String ssid = w != null && w.getSSID() != null ? w.getSSID().replace("\"", "") : "";
+            for (Kind k : Kind.values()) if (ssid.startsWith(k.prefix)) return k;
+        } catch (SecurityException ignored) {
+            // not readable
+        }
+        Kind last = Kind.of(known.getString("last", null));
+        return last != null ? last : Kind.DC1;
+    }
+
+    private static String ssidKey(Kind k) {
+        return k == Kind.DC1 ? "ssid" : k.id() + "ssid";
+    }
+
+    private static String bssidKey(Kind k) {
+        return k == Kind.DC1 ? "bssid" : k.id() + "bssid";
     }
 
     /** True when a first-time request found no camera (or the user cancelled): hold again to retry. */
@@ -132,24 +240,37 @@ final class Dc1Link {
     }
 
     private static void open() {
-        String ssid = known.getString("ssid", null), bssid = known.getString("bssid", null);
+        Kind k = pick();
+        String ssid = known.getString(ssidKey(k), null), bssid = known.getString(bssidKey(k), null);
         boolean exact = ssid != null && bssid != null;
         WifiNetworkSpecifier.Builder spec = new WifiNetworkSpecifier.Builder().setWpa2Passphrase(PASSWORD);
         if (exact) spec.setSsid(ssid).setBssid(MacAddress.fromString(bssid));
-        else spec.setSsidPattern(new PatternMatcher(PREFIX, PatternMatcher.PATTERN_PREFIX));
+        else spec.setSsidPattern(new PatternMatcher(k.prefix, PatternMatcher.PATTERN_PREFIX));
         NetworkRequest req = new NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .setNetworkSpecifier(spec.build())
             .build();
-        ConnectivityManager.NetworkCallback cb = new ConnectivityManager.NetworkCallback() {
+        // FLAG_INCLUDE_LOCATION_INFO: the joined network's SSID and BSSID, to rejoin it without the dialog.
+        ConnectivityManager.NetworkCallback cb = new ConnectivityManager.NetworkCallback(ConnectivityManager.NetworkCallback.FLAG_INCLUDE_LOCATION_INFO) {
             @Override
             public void onAvailable(@NonNull Network n) {
                 synchronized (lock) {
                     if (callback != this) return;
                     network = n;
                 }
+                known.edit().putString("last", k.id()).apply();
                 tell(n);
+            }
+
+            @Override
+            public void onCapabilitiesChanged(@NonNull Network n, @NonNull NetworkCapabilities caps) {
+                // The DC-1's SSID and BSSID come from its MAC (remember); the H68's from the network.
+                if (k == Kind.DC1 || !(caps.getTransportInfo() instanceof WifiInfo)) return;
+                WifiInfo w = (WifiInfo) caps.getTransportInfo();
+                String s = w.getSSID() != null ? w.getSSID().replace("\"", "") : "", b = w.getBSSID();
+                if (s.startsWith(k.prefix) && b != null && !b.equals("02:00:00:00:00:00") && !b.equals(known.getString(bssidKey(k), null)))
+                    known.edit().putString(ssidKey(k), s).putString(bssidKey(k), b.toLowerCase(Locale.ROOT)).apply();
             }
 
             @Override
@@ -165,6 +286,8 @@ final class Dc1Link {
         synchronized (lock) {
             if (holders.isEmpty() || callback != null) return;
             callback = cb;
+            kind = k;
+            asking = !exact;
         }
         // A known camera: give up after 20 s and ask again (its Wi-Fi may be off). The first
         // time, leave the user two minutes to switch the camera on and pick it.
@@ -179,7 +302,8 @@ final class Dc1Link {
             network = null;
             // Rejoin a known camera silently; never put the "Connect to device" dialog up again
             // by itself after the user cancelled it or no camera was found.
-            again = !holders.isEmpty() && known.getString("ssid", null) != null;
+            // Also look again on "auto": the other camera may be on now.
+            again = !holders.isEmpty() && (known.getString(ssidKey(kind), null) != null || (choice().equals("auto") && pick() != kind));
             if (!again && !holders.isEmpty()) notFound = true;
         }
         unregister(cb);

@@ -2,7 +2,8 @@
 
 An Android app for reporting what makes cycling in Liverpool unsafe: vehicles parked
 in cycle lanes, speeding, damaged lanes and unsafe road layouts. Photos come from a
-helmet camera (Techalogic DC-1) or the phone, are collected by place over weeks, and
+helmet camera (a Techalogic DC-1 or a bayehngs H68A; the app uses whichever one's
+Wi-Fi is on) or the phone, are collected by place over weeks, and
 are reported in one go to the council, the ward councillors or the police.
 
 The browser version that used to run on GitHub Pages is kept on the

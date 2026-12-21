@@ -1,6 +1,6 @@
 # bayehngs H68A helmet camera (Wi-Fi `CAMH68-…`): what is known
 
-Work in progress (21 December 2026). This camera is **not** supported in the app yet, but everything the app needs works by hand: live view, a photo on the card, the file list and downloads (see "Working by hand" and "Files on the card").
+Since 21 December 2026 the app supports this camera: live view, helmet photo, and fetching photos from the card (see "In the app" at the end). How it was found is in "Working by hand" and "Files on the card".
 
 ## Camera and app
 
@@ -71,3 +71,11 @@ Read from `GP4225_PressData` (Java, `com.joyhonest.wifination.GP4225_Device`) an
   Tested: `PICT0004.jpg`, 923,591 bytes, a 4032×3024 JPEG.
 
 - **Not used:** `na4225_DeleteFile`, `na4225_DeleteAll`, `na4225_FormatSD` and `na4225_ResetDevice`. The app must never send them.
+
+## In the app
+
+- **Code:** `H68.java` (the commands above, one client per process: the phone's ports 20000 and 20001 are fixed) and `H68Live.java` (TCP 8080, Annex B split into access units, MediaCodec onto the live view's surface). `CameraLink` joins the camera's Wi-Fi (prefix `CAMH68`) as a local-only network, as for the DC-1.
+- **Live view:** the start messages (`FDWN 20 00 2c …`, camera mode, the clock, `JHCMD 10 00` and `20 00`, `JHCMD d0 01`), then TCP 8080. Every second the app reads the status, and every 2 s it sends `JHCMD d0 01`. The stream does not always start on the first connection: when no picture comes for 3 s the app sends the start messages again and reconnects.
+- **Photos:** the Helmet button sends `JHCMD 00 01`. The camera announces nothing, so the app watches the photo count in the status; when it grows (the Helmet button, or the camera's own button), it switches to playback mode, reads the newest page of the list (10 at a time, from the end), downloads the new photos and switches back to camera mode. The camera needs about 8 s after that before it streams again.
+- **Names:** the camera numbers photos `PICT0000.jpg` onwards and reuses the numbers, so the app keeps a photo as `h68:<camera time>_<name>` (for example `h68:20261221123502_PICT0006.jpg`).
+- **Seen once:** right after a photo, a one-entry list request (`first` = the new number, count 1) got an answer with no entries; asking for the page of 10 that ends at the newest photo works.

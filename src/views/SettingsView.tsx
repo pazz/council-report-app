@@ -4,7 +4,7 @@ import { db } from '../data/db'
 import { parseBackup, serialiseBackup } from '../data/backup'
 import { download } from '../lib/download'
 import { readPref, writePref } from '../lib/prefs'
-import { hasHelmetCamera } from '../lib/helmet'
+import { CAMERA_NAMES, getCameraChoice, hasHelmetCamera, setCameraChoice, useHelmet, type CameraChoice } from '../lib/helmet'
 import { Dc1, isNative, type LiveOptions } from '../lib/native'
 import { wardOf, tidyPostcode } from '../lib/geo'
 import { councillorsFor, councillorsUpdated } from '../lib/councillors'
@@ -37,6 +37,16 @@ export function SettingsView() {
   const setLiveOption = (o: Partial<LiveOptions>) => {
     setLive((old) => old && { ...old, ...o })
     void Dc1.setLiveOptions(o)
+  }
+  // Which helmet camera: by default whichever one's Wi-Fi is on.
+  const helmet = useHelmet()
+  const [choice, setChoice] = useState<CameraChoice>()
+  useEffect(() => {
+    if (hasHelmetCamera) void getCameraChoice().then(setChoice)
+  }, [])
+  const chooseCamera = (c: CameraChoice) => {
+    setChoice(c)
+    void setCameraChoice(c)
   }
   const [backupAt, setBackupAt] = useState(readPref('backupAt'))
   const unsaved = useUnsaved(backupAt)
@@ -110,6 +120,27 @@ export function SettingsView() {
             ? `Your ward: ${homeWard}${mine.length ? ` (${mine.map((c) => c.name.replace(/^Councillor\s+/i, '')).join(', ')})` : ''}. Letters are signed with your postcode; about a spot elsewhere, your own councillors get a copy.`
             : 'Letters are signed with it, and your own councillors get a copy of letters about spots outside your ward.')}
       </p>
+
+      {choice && (
+        <>
+          <h2>Helmet camera</h2>
+          <label>
+            Camera
+            <select value={choice} onChange={(e) => chooseCamera(e.target.value as CameraChoice)}>
+              <option value="auto">Whichever one’s Wi-Fi is on</option>
+              <option value="dc1">{CAMERA_NAMES.dc1}</option>
+              <option value="h68">{CAMERA_NAMES.h68}</option>
+            </select>
+          </label>
+          <p className="hint">
+            {helmet.status === 'connected' && helmet.kind
+              ? `Connected to the ${CAMERA_NAMES[helmet.kind]}${helmet.firmware ? ` (firmware ${helmet.firmware})` : ''}.`
+              : helmet.status === 'connecting'
+                ? 'Looking for the camera…'
+                : 'Not connected.'}
+          </p>
+        </>
+      )}
 
       {live && (
         <>

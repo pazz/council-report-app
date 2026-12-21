@@ -19,8 +19,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Lets the web app talk to the helmet camera (src/lib/helmet.ts, protocol in src/lib/dc1.ts) over
- * the app's camera link (Dc1Link). The web app holds the link from connect until disconnect.
+ * Lets the web app talk to the helmet camera (src/lib/helmet.ts) over the app's camera link
+ * (CameraLink). The web app holds the link from connect until disconnect. The DC-1 is spoken to
+ * over HTTP from the web app (src/lib/dc1.ts, through get); the H68 over UDP, here (H68.java).
  */
 @CapacitorPlugin(
     name = "Dc1Camera",
@@ -31,17 +32,17 @@ public class Dc1CameraPlugin extends Plugin {
 
     private static final Object WEB_APP = new Object(); // the web app's hold on the link
     private static final ExecutorService io = Executors.newCachedThreadPool();
-    private final Dc1Link.Listener onLink = n -> notifyListeners("state", state(n != null));
+    private final CameraLink.Listener onLink = n -> notifyListeners("state", state(n != null));
 
     @Override
     public void load() {
-        Dc1Link.init(getContext());
-        Dc1Link.addListener(onLink);
+        CameraLink.init(getContext());
+        CameraLink.addListener(onLink);
     }
 
     @Override
     protected void handleOnDestroy() {
-        Dc1Link.removeListener(onLink);
+        CameraLink.removeListener(onLink);
     }
 
     /** Joins the camera's Wi-Fi. Options: timeoutMs. */
@@ -61,11 +62,12 @@ public class Dc1CameraPlugin extends Plugin {
     }
 
     private void connectNow(PluginCall call) {
-        Dc1Link.hold(WEB_APP);
-        int timeout = call.getInt("timeoutMs", 30000);
+        CameraLink.hold(WEB_APP);
+        // A camera not joined before: leave the user time for Android's dialog.
+        int timeout = Math.max(call.getInt("timeoutMs", 30000), CameraLink.asking() ? 120_000 : 0);
         io.execute(() -> {
             try {
-                if (Dc1Link.await(timeout) != null) {
+                if (CameraLink.await(timeout) != null) {
                     call.resolve(state(true));
                     return;
                 }
@@ -79,14 +81,109 @@ public class Dc1CameraPlugin extends Plugin {
     /** The camera's MAC (cmd 9091), so the link can be joined again without Android's dialog. */
     @PluginMethod
     public void remember(PluginCall call) {
-        Dc1Link.remember(call.getString("mac", ""));
+        CameraLink.remember(call.getString("mac", ""));
         call.resolve();
     }
 
     @PluginMethod
     public void disconnect(PluginCall call) {
-        Dc1Link.release(WEB_APP);
+        CameraLink.release(WEB_APP);
         call.resolve();
+    }
+
+    /** Which camera the user chose in Settings ("auto", "dc1" or "h68"). */
+    @PluginMethod
+    public void getChoice(PluginCall call) {
+        JSObject o = new JSObject();
+        o.put("choice", CameraLink.choice());
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void setChoice(PluginCall call) {
+        CameraLink.choose(call.getString("choice", "auto"));
+        call.resolve();
+    }
+
+    /** The H68's photo count (and, with setClock, its clock set from the phone's); also keeps the link busy. */
+    @PluginMethod
+    public void h68Status(PluginCall call) {
+        boolean setClock = Boolean.TRUE.equals(call.getBoolean("setClock", false));
+        io.execute(() -> {
+            try {
+                H68 h = h68();
+                if (setClock) h.setClock(new java.util.Date());
+                H68.Status st = h.status();
+                JSObject o = new JSObject();
+                o.put("photos", st.photos);
+                o.put("videos", st.videos);
+                call.resolve(o);
+            } catch (IOException | RuntimeException e) {
+                call.reject(String.valueOf(e.getMessage()), "IO", e);
+            }
+        });
+    }
+
+    /** The H68's photos: name, folder, size, takenAt (ms) and ref (the app's name for it). */
+    @PluginMethod
+    public void h68Photos(PluginCall call) {
+        io.execute(() -> {
+            try {
+                com.getcapacitor.JSArray list = new com.getcapacitor.JSArray();
+                for (H68.Entry e : h68().photos(1)) {
+                    JSObject o = new JSObject();
+                    o.put("name", e.name);
+                    o.put("folder", e.folder);
+                    o.put("size", e.size);
+                    o.put("takenAt", e.time.getTime());
+                    o.put("ref", e.ref());
+                    list.put(o);
+                }
+                JSObject out = new JSObject();
+                out.put("photos", list);
+                call.resolve(out);
+            } catch (IOException | RuntimeException e) {
+                call.reject(String.valueOf(e.getMessage()), "IO", e);
+            }
+        });
+    }
+
+    /** One photo from the H68's card, as base64. Options: folder, name, size (from h68Photos). */
+    @PluginMethod
+    public void h68Download(PluginCall call) {
+        io.execute(() -> {
+            java.io.File tmp = null;
+            try {
+                H68.Entry e = new H68.Entry();
+                e.folder = call.getString("folder", "");
+                e.name = call.getString("name", "");
+                e.size = call.getData().optLong("size", 0);
+                if (e.size <= 0 || e.size > 64_000_000) throw new IOException("Bad size for " + e.name);
+                tmp = java.io.File.createTempFile("h68", ".jpg", getContext().getCacheDir());
+                h68().download(e, tmp);
+                byte[] body = readAll(new java.io.FileInputStream(tmp));
+                JSObject out = new JSObject();
+                out.put("contentType", "image/jpeg");
+                out.put("base64", Base64.encodeToString(body, Base64.NO_WRAP));
+                call.resolve(out);
+            } catch (IOException | RuntimeException e) {
+                call.reject(String.valueOf(e.getMessage()), "IO", e);
+            } finally {
+                //noinspection ResultOfMethodCallIgnored
+                if (tmp != null) tmp.delete();
+            }
+        });
+    }
+
+    private static H68 h68() throws IOException {
+        try {
+            Network n = CameraLink.await(20000);
+            if (n == null || CameraLink.kind() != CameraLink.Kind.H68) throw new IOException("Not connected to the H68 camera.");
+            return H68.on(n);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted.");
+        }
     }
 
     /**
@@ -103,12 +200,12 @@ public class Dc1CameraPlugin extends Plugin {
             for (int attempt = 0; ; attempt++) {
                 HttpURLConnection c = null;
                 try {
-                    Network n = Dc1Link.await(20000);
+                    Network n = CameraLink.await(20000);
                     if (n == null) {
                         call.reject("Not connected to the camera.", "NOT_CONNECTED");
                         return;
                     }
-                    c = (HttpURLConnection) n.openConnection(new URL("http://" + Dc1Link.HOST + path));
+                    c = (HttpURLConnection) n.openConnection(new URL("http://" + CameraLink.HOST + path));
                     c.setConnectTimeout(3000);
                     c.setReadTimeout(timeout);
                     try {
@@ -154,6 +251,7 @@ public class Dc1CameraPlugin extends Plugin {
     private static JSObject state(boolean connected) {
         JSObject o = new JSObject();
         o.put("connected", connected);
+        o.put("kind", CameraLink.kind().id());
         return o;
     }
 }
