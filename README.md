@@ -3,7 +3,7 @@
 An Android app for reporting what makes cycling in Liverpool unsafe: vehicles parked
 in cycle lanes, speeding, damaged lanes and unsafe road layouts. Photos come from a
 helmet camera (a Techalogic DC-1 or a bayehngs H68A; the app uses whichever one's
-Wi-Fi is on) or the phone, are collected by place over weeks, and
+Wi-Fi is on, or the one chosen in Settings) or the phone, are collected by place over weeks, and
 are reported in one go to the council, the ward councillors or the police.
 
 The browser version that used to run on GitHub Pages is kept on the
@@ -13,8 +13,11 @@ The browser version that used to run on GitHub Pages is kept on the
 
 1. **Capture.** The app opens in a full-screen live view of the helmet camera, with
    big pads for a helmet photo, a phone photo and the music player. Each photo gets
-   the phone's GPS position and the time; photos taken with the camera's own remote
-   come in by themselves.
+   the phone's GPS position and the time; photos taken with the camera's own button
+   or remote come in by themselves. With the DC-1, a helmet photo brings both lenses'
+   pictures (front and rear); holding Helmet takes a sharper one (2048×1536) at the
+   cost of a few seconds' gap in the recording. A sideways swipe on the top half
+   switches between the DC-1's front and rear lens.
 2. **Spots.** Photos are grouped by street. Select some and press _Make spot_.
    A spot is just a place: later photos within its radius join it by themselves.
 3. **Report.** On a spot's page, choose photos and press _Report…_, then say what
@@ -48,8 +51,9 @@ Liverpool's public councillor directory, refreshed weekly by the app.
 The app is the React/TypeScript/Vite code in `src/`, wrapped with Capacitor
 (`android/`), plus native Java for the helmet camera, the live view and the report
 windows (`android/app/src/main/java/io/github/pazz/councilreport/`). The camera
-protocol is in `src/lib/dc1.ts` and [docs/dc1-protocol.md](docs/dc1-protocol.md);
-the state of things in [HANDOVER.md](HANDOVER.md).
+protocols are in [docs/dc1-protocol.md](docs/dc1-protocol.md) (with `src/lib/dc1.ts`)
+and [docs/h68-protocol.md](docs/h68-protocol.md); the state of things in
+[HANDOVER.md](HANDOVER.md).
 
 Needs Node 22 or later, JDK 21 and the Android SDK (platform 37), with
 `android/local.properties` saying `sdk.dir=…`.
