@@ -297,7 +297,7 @@ final class H68 {
             // Pages of 10, as Sports Camera asks (from the oldest; the last page ends at the newest).
             for (int to = count; to >= Math.max(1, first); to -= 10) {
                 int from = Math.max(1, to - 9);
-                List<Entry> page = page(from, to - from + 1);
+                List<Entry> page = page(from, to);
                 for (int i = 0; i < page.size(); i++) if (from + i >= first) out.add(page.get(i));
                 if (from <= first) break;
             }
@@ -306,9 +306,10 @@ final class H68 {
         });
     }
 
-    // One page of the photo list; an answer without entries (seen right after a photo) is asked again.
-    private List<Entry> page(int from, int n) throws IOException {
-        byte[] q = { (byte) from, (byte) (from >> 8), (byte) n, (byte) (n >> 8) };
+    // Photos from..to of the list (the request names the first and the last, not a count);
+    // an answer without entries is asked again.
+    private List<Entry> page(int from, int to) throws IOException {
+        byte[] q = { (byte) from, (byte) (from >> 8), (byte) to, (byte) (to >> 8) };
         for (int attempt = 0; ; attempt++) {
             byte[] a = ask(fdwnMessage(2, 3, 4, q), 2000); // 3: photos
             List<Entry> out = new ArrayList<>();
@@ -329,7 +330,7 @@ final class H68 {
                 }
             }
             if (!out.isEmpty()) return out;
-            android.util.Log.w("H68", "photo list " + from + "+" + n + ": " + hex(a));
+            android.util.Log.w("H68", "photo list " + from + "-" + to + ": " + hex(a));
             if (attempt >= 4) throw new IOException("The camera sent no photo list.");
             sleep(500);
         }
