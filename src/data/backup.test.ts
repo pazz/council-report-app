@@ -38,3 +38,9 @@ test('parseBackup rejects foreign or damaged files', async () => {
   const orphan = await serialiseBackup({ spots: [], sightings: [sighting('a', jpeg('x'))], reports: [] })
   await expect(parseBackup(orphan)).rejects.toThrow('Sighting 1')
 })
+
+test("the reporter's details travel with the backup", async () => {
+  const details = { name: 'A Rider', email: 'rider@example.org', postcode: 'L15 3JL', homeWard: 'Greenbank Park' }
+  const file = await serialiseBackup({ spots: [], sightings: [], reports: [], details })
+  expect((await parseBackup(file)).details).toEqual(details)
+})

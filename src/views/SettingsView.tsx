@@ -58,6 +58,7 @@ export function SettingsView() {
       spots: await db.spots.toArray(),
       sightings: await db.sightings.toArray(),
       reports: await db.reports.toArray(),
+      details: { name: readPref('name'), email: readPref('email'), postcode: readPref('postcode'), homeWard: readPref('homeWard') },
     })
     try {
       await download(`council-report-backup-${new Date().toLocaleDateString('en-CA')}.jsonl`, blob, blob.type)
@@ -85,6 +86,13 @@ export function SettingsView() {
         await db.sightings.bulkAdd(data.sightings)
         await db.reports.bulkAdd(data.reports)
       })
+      // Your details too, where the backup has them (older backups don't).
+      const d = data.details ?? {}
+      for (const k of ['name', 'email', 'postcode', 'homeWard'] as const) if (d[k] !== undefined) writePref(k, d[k])
+      setName(readPref('name'))
+      setEmail(readPref('email'))
+      setPostcode(readPref('postcode'))
+      setHomeWard(readPref('homeWard'))
       setStatus('Restored.')
     } catch (e) {
       setStatus((e as Error).message)

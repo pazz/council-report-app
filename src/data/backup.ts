@@ -2,10 +2,14 @@ import type { Report, Sighting, Spot } from '../types'
 
 export const BACKUP_FORMAT = 'council-report-backup'
 
+// The reporter's details from Settings (name, email, postcode, ward), so that a restore brings them back.
+export type Details = Partial<Record<'name' | 'email' | 'postcode' | 'homeWard', string>>
+
 interface Backup {
   spots: Spot[]
   sightings: Sighting[]
   reports: Report[] // missing from backups before 20 December 2026
+  details?: Details // missing from backups before 21 December 2026
 }
 
 // Blobs do not survive JSON, so photos travel as data URLs.
@@ -18,10 +22,10 @@ async function toDataUrl(blob: Blob): Promise<string> {
 
 // One JSON record per line, each turned into a Blob at once: hundreds of photos never sit in
 // one giant string, which a phone's browser could not hold.
-export async function serialiseBackup({ spots, sightings, reports }: Backup): Promise<Blob> {
+export async function serialiseBackup({ spots, sightings, reports, details }: Backup): Promise<Blob> {
   const line = (record: unknown) => new Blob([JSON.stringify(record) + '\n'])
   const parts = [
-    line({ format: BACKUP_FORMAT, version: 2, exportedAt: new Date().toISOString() }),
+    line({ format: BACKUP_FORMAT, version: 2, exportedAt: new Date().toISOString(), details }),
     ...spots.map((spot) => line({ spot })),
     ...reports.map((report) => line({ report })),
   ]
@@ -85,5 +89,8 @@ export async function parseBackup(file: Blob): Promise<Backup> {
   for (const [i, r] of reports.entries())
     if (!isText(r?.id) || !spotIds.has(r.spotId) || !Array.isArray(r.sightingIds) || isNaN(Date.parse(r.at)))
       throw new Error(`Report ${i + 1} in the backup is damaged.`)
-  return { spots, sightings, reports }
+  const details: Details = {}
+  for (const k of ['name', 'email', 'postcode', 'homeWard'] as const)
+    if (typeof header.details?.[k] === 'string') details[k] = header.details[k]
+  return { spots, sightings, reports, details }
 }
