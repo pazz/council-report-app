@@ -6,8 +6,10 @@ import { currentPosition } from '../lib/geo'
 import { shrink } from '../lib/image'
 import { cameraPhotos, connectHelmet, hasHelmetCamera, helmetRef, useHelmet, type CameraPhoto } from '../lib/helmet'
 import { SightingSheet } from '../components/SightingSheet'
-import { Place } from '../components/Place'
-import { useObjectUrl } from '../lib/useObjectUrl'
+import { Photo } from '../components/Thumb'
+import { PlateInput } from '../components/Plate'
+import { Warning } from '../components/Warning'
+import { whenLabel } from '../lib/when'
 import type { Sighting } from '../types'
 import { Icon } from '../components/Icon'
 import { Dc1, importInbox, isNative } from '../lib/native'
@@ -56,6 +58,8 @@ export function CaptureView() {
     const since = new Date(Date.now() - RIDE_MS).toISOString()
     return (await db.sightings.where('takenAt').above(since).reverse().sortBy('takenAt')).filter((s) => !s.reportedAt.length)
   })
+
+  const loose = useLiveQuery(() => db.sightings.filter((s) => !s.spotId).count())
 
   // The photo is saved first; the position is added when it comes. Waiting for it before saving
   // hung for good when Chrome's location prompt sat unanswered behind the camera.
@@ -138,20 +142,18 @@ export function CaptureView() {
       {/* The camera's state shows only while photos come in: the app connects by itself. */}
       {hasHelmetCamera && busy && <p className="hint">Helmet camera: fetching photos…</p>}
       {older.length > 0 && !busy && (
-        <p className="hint">
-          <button type="button" className="text-link" onClick={() => void fetchFromCamera(older)}>
-            Fetch {older.length} older photo{older.length === 1 ? '' : 's'} from the helmet camera
-          </button>
-        </p>
+        <button type="button" className="quiet" onClick={() => void fetchFromCamera(older)}>
+          Fetch {older.length} older photo{older.length === 1 ? '' : 's'} from the helmet camera
+        </button>
       )}
       {isNative ? (
-        <button type="button" className="shutter live" onClick={() => void Dc1.openLive()}>
-          <Icon name="video" className="" />
+        <button type="button" className="shutter" onClick={() => void Dc1.openLive()}>
+          <Icon name="video" />
           Live view
         </button>
       ) : (
         <label className="shutter">
-          <Icon name="camera" className="" />
+          <Icon name="camera" />
           Take photo
           <input
             type="file"
@@ -167,48 +169,48 @@ export function CaptureView() {
         </label>
       )}
 
-      <h2>New photos{ride?.length ? ` (${ride.length})` : ''}</h2>
-      {ride && ride.length === 0 && (
-        <p className="hint">Photos from the last 24 hours come here: add the registration, then sort them into spots under Sightings.</p>
-      )}
+      <div className="section-head">
+        <h2>Last 24 hours</h2>
+        {!!ride?.length && (
+          <span className="muted">
+            {ride.length} photo{ride.length === 1 ? '' : 's'}
+          </span>
+        )}
+      </div>
+      {ride && ride.length === 0 && <p className="card empty">New photos come here: add the registration, then sort them into spots.</p>}
       {ride?.map((s) => (
         <NewPhoto key={s.id} s={s} onOpen={() => setOpen(s.id)} />
       ))}
-      {!!ride?.length && (
-        <p className="hint">
-          <a href="#/sightings">Sort them into spots</a>
-        </p>
+      {!!loose && (
+        <a className="card line" href="#/sightings">
+          <span>
+            Sort {loose} photo{loose === 1 ? '' : 's'} into spots
+          </span>
+          <Icon name="right" />
+        </a>
       )}
       {open && <SightingSheet id={open} onClose={() => setOpen(undefined)} />}
     </section>
   )
 }
 
-// One photo of the ride: where it is (and its spot), and its registration.
+// One photo of the ride: where it is, whether it is in a spot, and its registration.
 function NewPhoto({ s, onOpen }: { s: Sighting; onOpen: () => void }) {
-  const url = useObjectUrl(s.photo)
+  const when = whenLabel(new Date(s.takenAt))
   return (
-    <div className="card last">
-      <button
-        type="button"
-        className="last-thumb"
-        onClick={onOpen}
-        aria-label={'Open photo of ' + new Date(s.takenAt).toLocaleTimeString('en-GB')}
-      >
-        <img src={url} alt="" />
+    <div className="card new-photo">
+      <button type="button" onClick={onOpen} aria-label={'Open photo ' + when}>
+        <Photo s={s} />
       </button>
       <div>
-        <Place s={s} />
-        <label>
-          Registration
-          <input
-            className="plate"
-            defaultValue={s.reg ?? ''}
-            autoCapitalize="characters"
-            autoComplete="off"
-            onChange={(e) => db.sightings.update(s.id, { reg: e.target.value })}
-          />
-        </label>
+        <div>
+          {s.lat === undefined ? <Warning>No location yet</Warning> : <strong>{s.street || 'Looking up the street…'}</strong>}
+          <span className="muted">
+            {when}, {s.spotId ? <a href={'#/spot/' + s.spotId}>in a spot</a> : 'not in a spot'}
+          </span>
+          {s.council && s.council !== 'Liverpool' && <Warning>In {s.council}, not Liverpool</Warning>}
+        </div>
+        <PlateInput reg={s.reg} onChange={(reg) => db.sightings.update(s.id, { reg })} />
       </div>
     </div>
   )

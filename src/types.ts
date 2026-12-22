@@ -32,6 +32,7 @@ export interface Report {
   spotId: string
   kind: ReportKind
   route: Route
+  also?: Route[] // where else the same report went, for example the letter after the council form
   sightingIds: string[]
   at: string // ISO date-time
 }

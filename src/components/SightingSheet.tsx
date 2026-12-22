@@ -1,11 +1,15 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../data/db'
-import { setLocation } from '../data/store'
+import { assignSpot, deleteSightings, setLocation } from '../data/store'
+import { toast } from '../lib/toast'
+import { whenLabel } from '../lib/when'
 import { useObjectUrl } from '../lib/useObjectUrl'
 import { Dialog } from './Dialog'
 import { MapPicker } from './MapPicker'
+import { Icon } from './Icon'
 import { Place } from './Place'
+import { PlateInput } from './Plate'
 
 const local = (iso: string) => {
   const d = new Date(iso)
@@ -19,12 +23,30 @@ export function SightingSheet({ id, onClose }: { id: string; onClose: () => void
   const [full, setFull] = useState(false)
   if (!s) return null
   const update = (changes: object) => db.sightings.update(id, changes)
+  const remove = async () => {
+    const undo = await deleteSightings([id])
+    onClose()
+    toast('Photo deleted.', undo)
+  }
+  const leaveSpot = async () => {
+    const undo = await assignSpot([id], undefined)
+    onClose()
+    toast('Taken out of the spot.', undo)
+  }
   return (
-    <Dialog title="Sighting" onClose={onClose}>
+    <Dialog title={whenLabel(new Date(s.takenAt))} onClose={onClose}>
       <button type="button" className="photo-button" onClick={() => setFull(true)} aria-label="Show the photo full screen">
         <img className="photo" src={url} alt="The photographed vehicle" />
       </button>
       {full && url && <PhotoViewer url={url} onClose={() => setFull(false)} />}
+      <label>
+        Registration
+        <PlateInput reg={s.reg} onChange={(reg) => update({ reg })} />
+      </label>
+      <label>
+        Note
+        <input defaultValue={s.note ?? ''} onChange={(e) => update({ note: e.target.value })} />
+      </label>
       <label>
         Time
         <input
@@ -33,25 +55,19 @@ export function SightingSheet({ id, onClose }: { id: string; onClose: () => void
           onChange={(e) => e.target.value && update({ takenAt: new Date(e.target.value).toISOString() })}
         />
       </label>
-      <label>
-        Registration (optional)
-        <input defaultValue={s.reg ?? ''} autoCapitalize="characters" onChange={(e) => update({ reg: e.target.value })} />
-      </label>
-      <label>
-        Note (optional)
-        <input defaultValue={s.note ?? ''} onChange={(e) => update({ note: e.target.value })} />
-      </label>
       <Place s={s} />
-      <div className="row">
+      <div className="pair">
         <button type="button" onClick={() => setMapOpen(true)}>
+          <Icon name="pin" />
           Set location
         </button>
         {s.spotId && (
-          <button type="button" onClick={() => update({ spotId: undefined })}>
-            Remove from spot
+          <button type="button" onClick={() => void leaveSpot()}>
+            Take out of spot
           </button>
         )}
-        <button type="button" className="danger" onClick={() => confirm('Delete this photo?') && db.sightings.delete(id).then(onClose)}>
+        <button type="button" className="danger" onClick={() => void remove()}>
+          <Icon name="trash" />
           Delete
         </button>
       </div>

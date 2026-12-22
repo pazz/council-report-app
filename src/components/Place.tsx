@@ -1,13 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../data/db'
 import type { Sighting } from '../types'
+import { Warning } from './Warning'
 
 // Where a sighting is, in words, with a warning when it is outside Liverpool.
 export function Place({ s }: { s: Sighting }) {
   const spot = useLiveQuery(() => (s.spotId ? db.spots.get(s.spotId) : undefined), [s.spotId])
-  if (s.lat === undefined) return <p className="warn">No location yet. Set it on the map.</p>
+  if (s.lat === undefined) return <Warning>No location yet. Set it on the map.</Warning>
   return (
-    <p>
+    <div className="place">
       {s.street ? [s.street, s.postcode].filter(Boolean).join(', ') : 'Looking up the street…'}
       {spot && (
         <>
@@ -16,8 +17,8 @@ export function Place({ s }: { s: Sighting }) {
         </>
       )}
       {s.council && s.council !== 'Liverpool' && (
-        <strong className="warn"> This is {s.council}, not Liverpool: the Liverpool form is the wrong one.</strong>
+        <Warning>This is {s.council}, not Liverpool: the Liverpool form is the wrong one.</Warning>
       )}
-    </p>
+    </div>
   )
 }

@@ -59,10 +59,10 @@ export function MapPicker({
   }, [spots])
 
   return (
-    <Dialog title="Where was it parked?" onClose={onClose} wide>
+    <Dialog title="Where was it parked?" onClose={onClose}>
       <div ref={box} className="map" />
       <p className="hint">Tap the road where the vehicle was parked.</p>
-      <button type="button" className="primary" disabled={!picked} onClick={() => picked && onPick(...picked)}>
+      <button type="button" className="primary wide" disabled={!picked} onClick={() => picked && onPick(...picked)}>
         Use this location
       </button>
     </Dialog>
