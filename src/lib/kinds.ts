@@ -1,4 +1,4 @@
-import type { ReportKind, Risk, Spot } from '../types'
+import type { ReportKind, Risk, Route, Spot } from '../types'
 
 // Where each kind of report goes. Liverpool's own pages (checked 20 December 2026):
 // - parking: the "report problem parking" form, which the app fills in;
@@ -15,18 +15,36 @@ export const POLICE_REPORT = 'https://www.merseyside.police.uk/ro/report/'
 export const HIGHWAYS_PHONE = '0151 233 3001'
 
 export interface KindInfo {
-  label: string
   letter: boolean // a letter to the ward councillors fits
 }
 
 export const KINDS: Record<ReportKind, KindInfo> = {
-  parking: { label: 'Parking in the cycle lane', letter: true },
-  speeding: { label: 'Speeding', letter: true },
-  driver: { label: 'One driver: dangerous driving or speeding', letter: false },
-  damage: { label: 'Damage to the cycle lane', letter: true },
-  layout: { label: 'Unsafe layout: bus stop in the lane, too narrow, no line, no crossing', letter: true },
+  parking: { letter: true },
+  speeding: { letter: true },
+  driver: { letter: false },
+  damage: { letter: true },
+  layout: { letter: true },
 }
 export const KIND_ORDER = Object.keys(KINDS) as ReportKind[]
+
+// The kinds in lists: a few words, and what they cover underneath.
+export const KIND_SHORT: Record<ReportKind, { label: string; covers?: string }> = {
+  parking: { label: 'Parking in the cycle lane' },
+  speeding: { label: 'Speeding' },
+  driver: { label: 'One driver', covers: 'Dangerous driving or speeding, goes to the police' },
+  damage: { label: 'Damage to the cycle lane', covers: 'Potholes, broken surface, worn paint' },
+  layout: { label: 'Unsafe layout', covers: 'Bus stop in the lane, too narrow, no line, no crossing' },
+}
+
+// Where a report went, in the list of reports.
+export const ROUTES: Record<Route, string> = {
+  'council-form': 'council form',
+  police: 'police',
+  pothole: "council's pothole map",
+  markings: 'road markings form',
+  letter: 'letter to the councillors',
+  other: 'marked as reported',
+}
 
 // Who is put at risk, as the reports say it.
 export const RISKS: Record<Risk, string> = {

@@ -8,6 +8,8 @@ import { CAMERA_NAMES, getCameraChoice, hasHelmetCamera, setCameraChoice, useHel
 import { Dc1, isNative, type LiveOptions } from '../lib/native'
 import { wardOf, tidyPostcode } from '../lib/geo'
 import { councillorsFor, councillorsUpdated } from '../lib/councillors'
+import { dayLabel } from '../lib/when'
+import { Icon } from '../components/Icon'
 import { REMIND_AFTER, useUnsaved } from '../lib/backupReminder'
 
 export function SettingsView() {
@@ -106,111 +108,134 @@ export function SettingsView() {
   return (
     <section>
       <h1>Settings</h1>
-      <p className="hint">
-        Used to fill in the council's forms and to sign letters; the council and councillors reply to your email. They stay on this phone.
-      </p>
-      <label>
-        Your name
-        <input value={name} autoComplete="name" onChange={(e) => (setName(e.target.value), writePref('name', e.target.value))} />
-      </label>
-      <label>
-        Your email
-        <input
-          type="email"
-          value={email}
-          autoComplete="email"
-          onChange={(e) => (setEmail(e.target.value), writePref('email', e.target.value))}
-        />
-      </label>
-      <label>
-        Your postcode
-        <input value={postcode} autoComplete="postal-code" onChange={(e) => setPostcode(e.target.value)} onBlur={() => void findWard()} />
-      </label>
-      <p className="hint">
-        {wardNote ||
-          (homeWard
-            ? `Your ward: ${homeWard}${mine.length ? ` (${mine.map((c) => c.name.replace(/^Councillor\s+/i, '')).join(', ')})` : ''}. Letters are signed with your postcode; about a spot elsewhere, your own councillors get a copy.`
-            : 'Letters are signed with it, and your own councillors get a copy of letters about spots outside your ward.')}
-      </p>
 
-      {choice && (
-        <>
-          <h2>Helmet camera</h2>
-          <label>
-            Camera
-            <select value={choice} onChange={(e) => chooseCamera(e.target.value as CameraChoice)}>
-              <option value="auto">Whichever one’s Wi-Fi is on</option>
-              <option value="dc1">{CAMERA_NAMES.dc1}</option>
-              <option value="h68">{CAMERA_NAMES.h68}</option>
-            </select>
-          </label>
-          <p className="hint">
-            {helmet.status === 'connected' && helmet.kind
-              ? `Connected to the ${CAMERA_NAMES[helmet.kind]}${helmet.firmware ? ` (firmware ${helmet.firmware})` : ''}.`
-              : helmet.status === 'connecting'
-                ? 'Looking for the camera…'
-                : 'Not connected.'}
-          </p>
-        </>
-      )}
-
-      {live && (
-        <>
-          <h2>Live view</h2>
-          <label className="check">
-            <input type="checkbox" checked={live.startInLive} onChange={(e) => setLiveOption({ startInLive: e.target.checked })} />
-            Open the live view when the app starts
-          </label>
-          <label>
-            Buttons when upright
-            <select value={live.upright} onChange={(e) => setLiveOption({ upright: e.target.value as LiveOptions['upright'] })}>
-              <option value="sides">At the sides, full height (as sideways)</option>
-              <option value="rows">In a row at the top and at the bottom</option>
-            </select>
-          </label>
-          <label>
-            Song name, after a new song or play
-            <select value={live.songSeconds} onChange={(e) => setLiveOption({ songSeconds: Number(e.target.value) })}>
-              {[0, 5, 10, 20, 30].map((n) => (
-                <option key={n} value={n}>
-                  {n === 0 ? 'Not shown' : `${n} seconds`}
-                </option>
-              ))}
-            </select>
-          </label>
-        </>
-      )}
-
-      <h2>Backup</h2>
-      <p className="hint">
-        {isNative
-          ? 'Photos are kept in this app only. Uninstalling it deletes them.'
-          : 'Photos live only in this browser. Clearing site data, or uninstalling the browser, deletes them.'}
-        {usage?.usage !== undefined && ` In use: ${Math.round(usage.usage / 1e6)} MB.`}
-      </p>
-      <p className={unsaved >= REMIND_AFTER ? 'warn' : 'hint'}>
-        {backupAt ? `Last backup: ${new Date(backupAt).toLocaleDateString('en-GB')}, ` : 'No backup yet, '}
-        {unsaved === 0 ? 'nothing new since.' : `${unsaved} photo${unsaved === 1 ? '' : 's'} ${backupAt ? 'since' : 'not in one'}.`}
-      </p>
-      <div className="row">
-        <button type="button" onClick={() => void backup()}>
-          Download backup
+      <div className="card pad">
+        <h2>
+          {unsaved ? `${unsaved} photo${unsaved === 1 ? '' : 's'} not backed up` : backupAt ? 'Everything is backed up' : 'No photos yet'}
+        </h2>
+        <p className={unsaved >= REMIND_AFTER ? 'hint warn' : 'hint'}>
+          {unsaved >= REMIND_AFTER && <Icon name="warning" />}
+          <span>
+            {isNative
+              ? 'Uninstalling the app deletes its photos.'
+              : 'Photos live only in this browser. Clearing site data, or uninstalling the browser, deletes them.'}
+            {backupAt && ` Last backup: ${dayLabel(new Date(backupAt))}.`}
+            {usage?.usage !== undefined && ` In use: ${Math.round(usage.usage / 1e6)} MB.`}
+          </span>
+        </p>
+        <button type="button" className={unsaved ? 'primary wide' : 'wide'} onClick={() => void backup()}>
+          Back up now
         </button>
-        <label className="button">
-          Restore backup
+        <label className="quiet centred">
+          Restore a backup
           {/* No accept filter in the app: Android's picker knows no type for .jsonl and greys the file out. */}
           <input
             type="file"
             accept={isNative ? undefined : '.jsonl,.json,application/json,application/x-ndjson'}
             hidden
-            onChange={(e) => void restore(e.target.files?.[0])}
+            onChange={(e) => {
+              void restore(e.target.files?.[0])
+              e.target.value = ''
+            }}
           />
         </label>
+        {status && (
+          <p role="status" className="status">
+            {status}
+          </p>
+        )}
       </div>
-      {status && <p role="status">{status}</p>}
+
+      <h2>You</h2>
+      <div className="card pad">
+        <label>
+          Your name
+          <input value={name} autoComplete="name" onChange={(e) => (setName(e.target.value), writePref('name', e.target.value))} />
+        </label>
+        <label>
+          Your email
+          <input
+            type="email"
+            value={email}
+            autoComplete="email"
+            onChange={(e) => (setEmail(e.target.value), writePref('email', e.target.value))}
+          />
+        </label>
+        <label>
+          Your postcode
+          <input value={postcode} autoComplete="postal-code" onChange={(e) => setPostcode(e.target.value)} onBlur={() => void findWard()} />
+        </label>
+        <p className="hint">
+          {wardNote ||
+            (homeWard
+              ? `Your ward: ${homeWard}${mine.length ? ` (${mine.map((c) => c.name.replace(/^Councillor\s+/i, '')).join(', ')})` : ''}. About a spot elsewhere, your own councillors get a copy of the letter.`
+              : 'With a postcode, your own councillors get a copy of letters about spots outside your ward.')}
+        </p>
+        <p className="hint">
+          These fill in the council's forms and sign your letters. They stay on this phone. The council and councillors reply to your email.
+        </p>
+      </div>
+
+      {(choice || live) && <h2>Helmet camera and live view</h2>}
+      {(choice || live) && (
+        <div className="card lines">
+          {choice && (
+            <label className="line">
+              <span>
+                Camera
+                <small>
+                  {helmet.status === 'connected' && helmet.kind
+                    ? `Connected to the ${CAMERA_NAMES[helmet.kind]}${helmet.firmware ? ` (firmware ${helmet.firmware})` : ''}`
+                    : helmet.status === 'connecting'
+                      ? 'Looking for the camera…'
+                      : 'Not connected'}
+                </small>
+              </span>
+              <select value={choice} onChange={(e) => chooseCamera(e.target.value as CameraChoice)}>
+                <option value="auto">Whichever is on</option>
+                <option value="dc1">{CAMERA_NAMES.dc1}</option>
+                <option value="h68">{CAMERA_NAMES.h68}</option>
+              </select>
+            </label>
+          )}
+          {live && (
+            <>
+              <label className="line">
+                <span>Start in live view</span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={live.startInLive}
+                  onChange={(e) => setLiveOption({ startInLive: e.target.checked })}
+                />
+              </label>
+              <label className="line">
+                <span>Buttons when upright</span>
+                <select value={live.upright} onChange={(e) => setLiveOption({ upright: e.target.value as LiveOptions['upright'] })}>
+                  <option value="sides">At the sides</option>
+                  <option value="rows">Top and bottom</option>
+                </select>
+              </label>
+              <label className="line">
+                <span>
+                  Show song name
+                  <small>After a new song or play</small>
+                </span>
+                <select value={live.songSeconds} onChange={(e) => setLiveOption({ songSeconds: Number(e.target.value) })}>
+                  {[0, 5, 10, 20, 30].map((n) => (
+                    <option key={n} value={n}>
+                      {n === 0 ? 'Never' : `${n} seconds`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
+        </div>
+      )}
 
       <h2>About</h2>
-      <p className="hint">
+      <p className="card pad hint">
         Look-ups send only a position to OpenStreetMap (street) and postcodes.io (postcode and ward), and your postcode to postcodes.io
         (your ward). Nothing is sent to the council or to councillors until you do it yourself.{' '}
         {isNative &&

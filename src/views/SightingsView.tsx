@@ -1,13 +1,21 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../data/db'
-import { makeSpot, relocateUnplaced, setLocation } from '../data/store'
-import { Thumb } from '../components/Thumb'
-import { SightingSheet } from '../components/SightingSheet'
+import { assignSpot, deleteSightings, deleteSpot, makeSpot, relocateUnplaced, setLocation } from '../data/store'
+import { Dialog } from '../components/Dialog'
+import { Icon } from '../components/Icon'
 import { MapPicker } from '../components/MapPicker'
+import { SightingSheet } from '../components/SightingSheet'
+import { Photo, Thumb } from '../components/Thumb'
+import { Warning } from '../components/Warning'
 import { importPictures } from '../lib/importPictures'
 import { REMIND_AFTER, useUnsaved } from '../lib/backupReminder'
+import { toast } from '../lib/toast'
+import { spotName } from '../lib/spotName'
+import { dayLabel } from '../lib/when'
 import type { Sighting } from '../types'
+
+const photos = (n: number) => `${n} photo${n === 1 ? '' : 's'}`
 
 export function SightingsView() {
   const data = useLiveQuery(async () => ({
@@ -18,19 +26,45 @@ export function SightingsView() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [openId, setOpenId] = useState<string>()
   const [mapOpen, setMapOpen] = useState(false)
-  const [error, setError] = useState('')
+  const [adding, setAdding] = useState(false)
   const [imported, setImported] = useState('')
   const unsaved = useUnsaved()
   if (!data) return null
-  const { spots, sightings, reports } = data
+
+  const { sightings } = data
+  const spots = data.spots
+    .map((spot) => {
+      const mine = sightings.filter((s) => s.spotId === spot.id)
+      const reports = data.reports.filter((r) => r.spotId === spot.id).sort((a, b) => a.at.localeCompare(b.at))
+      return { spot, mine, open: mine.filter((s) => !s.reportedAt.length).length, last: reports.at(-1) }
+    })
+    .sort((a, b) => b.open - a.open || a.spot.name.localeCompare(b.spot.name))
 
   const toggle = (id: string) => setSelected((old) => new Set(old.has(id) ? [...old].filter((x) => x !== id) : [...old, id]))
   const ids = [...selected]
   const done = () => setSelected(new Set())
+  const fail = (e: Error) => toast(e.message)
 
-  const loose = sightings.filter((s) => !s.spotId)
+  const newSpot = async () => {
+    const id = await makeSpot(ids)
+    done()
+    location.assign('#/spot/' + id)
+    toast('Spot made.', () => deleteSpot(id))
+  }
+  const addTo = async (spotId: string) => {
+    const undo = await assignSpot(ids, spotId)
+    setAdding(false)
+    done()
+    toast(`${photos(ids.length)} added to the spot.`, undo)
+  }
+  const remove = async () => {
+    const undo = await deleteSightings(ids)
+    done()
+    toast(`${photos(ids.length)} deleted.`, undo)
+  }
+
   const groups = new Map<string, Sighting[]>()
-  for (const s of loose) {
+  for (const s of sightings.filter((s) => !s.spotId)) {
     const key =
       s.lat === undefined ? 'Needs a location' : s.street ? [s.street, s.postcode].filter(Boolean).join(', ') : 'Street not looked up yet'
     groups.set(key, [...(groups.get(key) ?? []), s])
@@ -40,37 +74,34 @@ export function SightingsView() {
     <section className={selected.size ? 'selecting' : undefined}>
       <h1>Sightings</h1>
       {unsaved >= REMIND_AFTER && (
-        <p className="warn">
-          {unsaved} photos are in no backup yet, and uninstalling the app would delete them. <a href="#/settings">Settings</a>, Download
-          backup.
-        </p>
+        <a className="card line" href="#/settings">
+          <Warning>{unsaved} photos are in no backup yet. Uninstalling the app would delete them.</Warning>
+          <Icon name="right" />
+        </a>
       )}
-      <h2>Spots</h2>
-      {spots.length === 0 && <p className="hint">No spots yet. Select photos below and press “Make spot”.</p>}
+      {spots.length === 0 && <p className="card empty">No spots yet. Select photos below and press “Make spot”.</p>}
       <ul className="spots">
-        {spots.map((p) => {
-          const mine = sightings.filter((s) => s.spotId === p.id)
-          const open = mine.filter((s) => !s.reportedAt.length).length
-          return (
-            <li key={p.id}>
-              <a href={'#/spot/' + p.id} className="card">
-                <strong>{p.name}</strong>
-                <span>
-                  {mine.length} photo{mine.length === 1 ? '' : 's'}, {open} unreported
-                  {(() => {
-                    const n = reports.filter((r) => r.spotId === p.id).length
-                    return n ? `, ${n} report${n === 1 ? '' : 's'}` : ''
-                  })()}
-                </span>
-              </a>
-            </li>
-          )
-        })}
+        {spots.map(({ spot, mine, open, last }) => (
+          <li key={spot.id}>
+            <a href={'#/spot/' + spot.id} className="card spot">
+              {mine[0] ? <Photo s={mine[0]} /> : <span className="photo-space" />}
+              <span>
+                <strong>{spotName(spot).title}</strong>
+                <span className="muted">{spotName(spot).postcode}</span>
+                <span className="muted">{last ? `Reported ${lower(dayLabel(new Date(last.at)))}` : 'Not reported yet'}</span>
+              </span>
+              <span className="count">
+                <strong>{open}</strong> to report
+              </span>
+            </a>
+          </li>
+        ))}
       </ul>
-      <div className="group-head">
+
+      <div className="section-head">
         <h2>Not in a spot</h2>
         {/* Pictures from the gallery or another camera; the app's own photos come in by themselves. */}
-        <label className="text-link">
+        <label className="quiet">
           Import pictures
           <input
             type="file"
@@ -90,19 +121,25 @@ export function SightingsView() {
           {imported}
         </p>
       )}
-      {loose.length === 0 ? (
-        <p className="hint">Nothing here.</p>
-      ) : (
-        <p className="hint">Tap photos to select them; the i button opens one</p>
-      )}
+      {!groups.size && <p className="card empty">Nothing to sort. New photos near a spot join it by themselves.</p>}
       {[...groups].map(([name, list]) => (
-        <div key={name}>
-          <div className="group-head">
-            <h3>
-              {name} ({list.length})
-            </h3>
-            <button type="button" className="small" onClick={() => setSelected(new Set([...selected, ...list.map((s) => s.id)]))}>
-              Select all
+        <div key={name} className="group">
+          <div className="section-head">
+            {name === 'Needs a location' ? (
+              <h3 className="warn">
+                <Icon name="pin" />
+                {name}
+              </h3>
+            ) : (
+              <h3>{name}</h3>
+            )}
+            <button
+              type="button"
+              className="quiet"
+              aria-label={`Select all in ${name}`}
+              onClick={() => setSelected(new Set([...selected, ...list.map((s) => s.id)]))}
+            >
+              Select {list.length > 1 ? `all ${list.length}` : 'it'}
             </button>
           </div>
           <div className="grid">
@@ -117,50 +154,47 @@ export function SightingsView() {
           Look up streets again
         </button>
       )}
-      {error && <p className="warn">{error}</p>}
+
       {selected.size > 0 && (
         <div className="actions">
-          <span>{selected.size} selected</span>
-          <button type="button" onClick={() => setMapOpen(true)}>
-            Set location
-          </button>
-          <button
-            type="button"
-            className="primary"
-            onClick={() =>
-              makeSpot(ids).then(
-                (id) => (done(), (location.hash = '#/spot/' + id)),
-                (e) => setError(e.message),
-              )
-            }
-          >
-            Make spot
-          </button>
-          {spots.length > 0 && (
-            <select
-              aria-label="Add to spot"
-              value=""
-              onChange={(e) => db.sightings.where('id').anyOf(ids).modify({ spotId: e.target.value }).then(done)}
-            >
-              <option value="">Add to spot…</option>
-              {spots.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          )}
-          <button
-            type="button"
-            className="danger"
-            onClick={() => confirm(`Delete ${ids.length} photo${ids.length === 1 ? '' : 's'}?`) && db.sightings.bulkDelete(ids).then(done)}
-          >
-            Delete
-          </button>
-          <button type="button" onClick={done}>
-            Clear
-          </button>
+          <div className="section-head">
+            <strong role="status">{photos(selected.size)} selected</strong>
+            <button type="button" className="round" aria-label="Clear the selection" onClick={done}>
+              <Icon name="x" />
+            </button>
+          </div>
+          <div className="action-row">
+            <button type="button" className="primary" onClick={() => newSpot().catch(fail)}>
+              <Icon name="plus" />
+              Make spot
+            </button>
+            <button type="button" disabled={!spots.length} onClick={() => setAdding(true)}>
+              <Icon name="folder" />
+              Add to
+            </button>
+            <button type="button" onClick={() => setMapOpen(true)}>
+              <Icon name="pin" />
+              Location
+            </button>
+            <button type="button" className="danger" onClick={() => remove().catch(fail)}>
+              <Icon name="trash" />
+              Delete
+            </button>
+          </div>
         </div>
+      )}
+      {adding && (
+        <Dialog title="Add to which spot?" onClose={() => setAdding(false)}>
+          {spots.map(({ spot, mine }) => (
+            <button type="button" className="option" key={spot.id} onClick={() => addTo(spot.id).catch(fail)}>
+              {mine[0] && <Photo s={mine[0]} />}
+              <span>
+                {spot.name}
+                <small>{photos(mine.length)}</small>
+              </span>
+            </button>
+          ))}
+        </Dialog>
       )}
       {openId && <SightingSheet id={openId} onClose={() => setOpenId(undefined)} />}
       {mapOpen && (
@@ -176,3 +210,6 @@ export function SightingsView() {
     </section>
   )
 }
+
+// "Reported today", but "Reported 10 Dec".
+const lower = (day: string) => (/^\d/.test(day) ? day : day.toLowerCase())

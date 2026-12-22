@@ -1,36 +1,45 @@
-/* Look: quiet graphite, with the shutter red as the one accent (as in the live view). Chosen with
-   the unslop skill (Damir Sokolovsky, CC BY 4.0). --color-primary fills buttons; --color-accent-ink
-   is the same red for text and lines, lighter on dark backgrounds so it stays readable. */
+/* Look: quiet graphite, with the shutter red as the one accent (as in the live view). Red
+   (--color-primary) fills the one main action of a screen; --color-danger is the same red for the
+   text of Delete, lighter on dark backgrounds so it stays readable. Selected things are drawn in the
+   text colour, warnings in amber, registrations on plate yellow. */
 :root {
-  --color-bg: #fafafa;
+  --color-bg: #f3f3f4;
   --color-surface: #ffffff;
-  --color-surface-alt: #f4f4f5;
-  --color-border: #e5e5e6;
+  --color-surface-alt: #ececee;
+  --color-border: #dcdcdf;
+  --color-field-border: #8b8b91;
   --color-text: #171717;
-  --color-text-muted: #525252;
+  --color-text-muted: #57575c;
   --color-primary: #b3261e;
   --color-primary-contrast: #ffffff;
-  --color-accent-ink: #b3261e;
   --color-danger: #b3261e;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
-  --nav-height: 64px;
+  --color-warning: #8a4b00;
+  --color-ok: #1d6b3f;
+  --color-switch-on: #171717;
+  --color-plate: #ffd21f;
+  --color-plate-text: #111111;
+  --color-focus: #1558c0;
+  --radius-sm: 12px;
+  --radius-md: 18px;
+  --nav-height: 66px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-bg: #141415;
-    --color-surface: #19191b;
-    --color-surface-alt: #232325;
-    --color-border: #2c2c2f;
+    --color-bg: #111112;
+    --color-surface: #1b1b1d;
+    --color-surface-alt: #29292c;
+    --color-border: #323236;
+    --color-field-border: #6d6d74;
     --color-text: #ededed;
-    --color-text-muted: #a1a1a6;
-    --color-primary: #b3261e;
-    --color-primary-contrast: #ffffff;
-    --color-accent-ink: #f2938a;
+    --color-text-muted: #a9a9af;
     --color-danger: #f2938a;
-    --shadow-sm: none;
+    --color-warning: #f0b45c;
+    --color-ok: #7fcf9d;
+    --color-switch-on: #5b8a6d;
+    --color-focus: #8ab8ff;
   }
 }

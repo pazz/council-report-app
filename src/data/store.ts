@@ -91,8 +91,8 @@ export async function deleteSpot(id: string): Promise<void> {
 }
 
 // Keeps a report: the photos are stamped with today's date (once a day), and the spot remembers
-// the kind and who was at risk for next time.
-export async function recordReport(spot: Spot, kind: ReportKind, route: Route, ids: string[], risks: Risk[]): Promise<void> {
+// the kind and who was at risk for next time. Returns its id, for addRoute.
+export async function recordReport(spot: Spot, kind: ReportKind, route: Route, ids: string[], risks: Risk[]): Promise<string> {
   const today = new Date().toLocaleDateString('en-CA') // local YYYY-MM-DD; toISOString would give the UTC date
   const report: Report = { id: generateId(), spotId: spot.id, kind, route, sightingIds: ids, at: new Date().toISOString() }
   await db.transaction('rw', db.spots, db.sightings, db.reports, async () => {
@@ -105,4 +105,33 @@ export async function recordReport(spot: Spot, kind: ReportKind, route: Route, i
         if (!s.reportedAt.includes(today)) s.reportedAt = [...s.reportedAt, today]
       })
   })
+  return report.id
+}
+
+// The same report sent to one more place: still one report, so later ones don't count it twice.
+export async function addRoute(id: string, route: Route): Promise<void> {
+  await db.reports
+    .where('id')
+    .equals(id)
+    .modify((r) => {
+      if (r.route !== route && !r.also?.includes(route)) r.also = [...(r.also ?? []), route]
+    })
+}
+
+// Deletes photos, and returns what puts them back.
+export async function deleteSightings(ids: string[]): Promise<() => Promise<unknown>> {
+  const gone = (await db.sightings.bulkGet(ids)).filter((s): s is Sighting => !!s)
+  await db.sightings.bulkDelete(ids)
+  return () => db.sightings.bulkPut(gone)
+}
+
+// Puts photos in a spot, or (undefined) in none, and returns what undoes it.
+export async function assignSpot(ids: string[], spotId: string | undefined): Promise<() => Promise<unknown>> {
+  const before = new Map((await db.sightings.bulkGet(ids)).map((s) => [s?.id, s?.spotId]))
+  await db.sightings.where('id').anyOf(ids).modify({ spotId })
+  return () =>
+    db.sightings
+      .where('id')
+      .anyOf(ids)
+      .modify((s) => void (s.spotId = before.get(s.id)))
 }

@@ -1,40 +1,42 @@
 import { useObjectUrl } from '../lib/useObjectUrl'
-import { hhmm } from '../lib/report'
+import { plate } from '../lib/report'
+import { whenLabel } from '../lib/when'
 import type { Sighting } from '../types'
 import { Icon } from './Icon'
+import { Plate } from './Plate'
 
-// A photo tile. Where photos can be selected, the whole picture toggles the selection and a
-// separate info button opens the details; otherwise a tap on the picture opens them.
-export function Thumb({ s, selected, onSelect, onOpen }: { s: Sighting; selected?: boolean; onSelect?: () => void; onOpen?: () => void }) {
-  const url = useObjectUrl(s.photo)
-  const t = new Date(s.takenAt)
-  const label = `${t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${hhmm(t)}`
-  const img = url && <img src={url} alt="" loading="lazy" decoding="async" />
+// A photo tile: a tap selects it, and a separate info button opens the details.
+export function Thumb({ s, selected, onSelect, onOpen }: { s: Sighting; selected: boolean; onSelect: () => void; onOpen?: () => void }) {
+  const label = whenLabel(new Date(s.takenAt))
   return (
-    <div className={'thumb' + (selected ? ' selected' : '') + (s.reportedAt.length ? ' reported' : '')}>
-      {onSelect ? (
-        <button type="button" className="thumb-img" aria-pressed={!!selected} aria-label={`Select ${label}`} onClick={onSelect}>
-          {img}
-          <span className="tick" aria-hidden="true">
-            <Icon name="check" />
-          </span>
-        </button>
-      ) : (
-        <button type="button" className="thumb-img" aria-label={`Open sighting ${label}`} onClick={onOpen}>
-          {img}
+    <div className={'tile' + (selected ? ' selected' : '')}>
+      <button
+        type="button"
+        className="tile-main"
+        aria-pressed={selected}
+        aria-label={['Select', label, plate(s.reg)].filter(Boolean).join(' ')}
+        onClick={onSelect}
+      >
+        <Photo s={s} />
+        <span className="tick" aria-hidden="true">
+          <Icon name="check" />
+        </span>
+        <span className="caption">
+          <Plate reg={s.reg} />
+          <span className="muted">{label}</span>
+        </span>
+      </button>
+      {onOpen && (
+        <button type="button" className="tile-info" aria-label={`Open photo ${label}`} onClick={onOpen}>
+          <Icon name="info" />
         </button>
       )}
-      <div className="thumb-foot">
-        <span className="thumb-label">
-          {label}
-          {s.reg ? ` · ${s.reg.toUpperCase()}` : ''}
-        </span>
-        {onSelect && onOpen && (
-          <button type="button" className="thumb-info" aria-label={`Open sighting ${label}`} onClick={onOpen}>
-            <Icon name="info" />
-          </button>
-        )}
-      </div>
     </div>
   )
+}
+
+// Only the picture; its place is kept while it loads.
+export function Photo({ s }: { s: Sighting }) {
+  const url = useObjectUrl(s.photo)
+  return url ? <img src={url} alt="" loading="lazy" decoding="async" draggable={false} /> : <span className="photo-space" />
 }

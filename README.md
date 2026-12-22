@@ -19,21 +19,22 @@ The browser version that used to run on GitHub Pages is kept on the
    cost of a few seconds' gap in the recording. A sideways swipe on the top half
    switches between the DC-1's front and rear lens.
 2. **Spots.** Photos are grouped by street. Select some and press _Make spot_.
-   A spot is just a place: later photos within its radius join it by themselves.
-3. **Report.** On a spot's page, choose photos and press _Report…_, then say what
-   it is: parking in the cycle lane, speeding, one driver, damage to the cycle
-   lane, or an unsafe layout. Tick who is put at risk (people cycling or walking,
-   wheelchair and pushchair users, children, bus passengers, other drivers). The
-   app drafts the text, for one occasion or a pattern, and opens the right place,
-   inside the app:
+   A spot is just a place: later photos within its radius join it by themselves. Its
+   page shows what the photos add up to: plates seen again and the time of day.
+3. **Report.** On a spot's page, choose photos and press _Report_. Three steps follow.
+   First, what happened: parking in the cycle lane, speeding, one driver, damage to the
+   cycle lane, or an unsafe layout. Then who is put at risk (people cycling or walking,
+   wheelchair and pushchair users, children, bus passengers, other drivers). Last, check
+   and send: the app has drafted the text, for one occasion or a pattern, and opens the
+   right places, inside the app:
    - the council's problem parking form, filled in with the photos attached;
    - the council's pothole map or road markings form;
    - Merseyside Police's report pages;
    - a letter to the ward councillors, handed whole (addresses, text, photos) to
      the email app, with your own councillors copied in when the spot is elsewhere.
-4. **Kept.** Each report is kept with its kind and where it went. The photos stay,
-   marked with the date, so the next report covers new ones and can cite the
-   total and the earlier reports.
+4. **Kept.** Each report is kept with its kind and where it went; the form and the letter
+   of one report count once. The photos stay, marked with the date, so the next report
+   covers new ones and can cite the total and the earlier reports.
 
 Nothing is ever submitted automatically: you check each form and press Submit
 yourself.
