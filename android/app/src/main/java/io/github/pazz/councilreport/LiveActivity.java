@@ -382,7 +382,7 @@ public class LiveActivity extends AppCompatActivity {
         if (pad == null) return;
         pressed = pad;
         pad.animate().cancel();
-        pad.animate().scaleX(0.96f).scaleY(0.96f).setDuration(100).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        pad.animate().scaleX(0.9f).scaleY(0.9f).setDuration(100).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     }
 
     private void release() {
