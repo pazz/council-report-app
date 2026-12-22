@@ -182,10 +182,10 @@ public class LiveActivity extends AppCompatActivity {
         flash.setAlpha(0);
         picture.addView(flash, new FrameLayout.LayoutParams(-1, -1));
 
-        int shutter = 0x8CB3261E, surface = 0x59141415; // see-through over the picture
+        int shutter = 0x8CB3261E, surface = 0x6B141415; // see-through over the picture, dark enough for the icons in sunshine
         View helmetPad = pad(R.drawable.ic_camera, "Helmet", shutter, this::helmetPhoto);
         helmet = helmetPad;
-        helmet.setEnabled(cam != null || h68 != null);
+        helmetReady(cam != null || h68 != null);
         // A tap opens the phone camera full screen (to see what is in the picture); holding the pad
         // takes a photo at once, without looking.
         phonePad = pad(R.drawable.ic_smartphone, phoneLabel(), surface, this::openCamera);
@@ -331,6 +331,7 @@ public class LiveActivity extends AppCompatActivity {
             t.setText(label);
             t.setTextColor(TEXT);
             t.setTextSize(16);
+            t.setShadowLayer(dp(3), 0, 0, 0xCC000000); // readable over sky or a white van
             t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
             t.setPadding(0, dp(4), 0, 0);
             t.setGravity(Gravity.CENTER);
@@ -348,7 +349,10 @@ public class LiveActivity extends AppCompatActivity {
     }
 
     private void fire(View pad, Runnable action) {
-        if (!pad.isEnabled()) return;
+        if (!pad.isEnabled()) {
+            if (pad == helmet) brief("No helmet camera yet");
+            return;
+        }
         pad.setForeground(rounded(0, dp(12), 0xFFFFFFFF, dp(3)));
         main.postDelayed(() -> pad.setForeground(null), 600);
         if (hidden) { // hide mode: the pad shows for a moment, then fades again
@@ -357,6 +361,53 @@ public class LiveActivity extends AppCompatActivity {
             pad.animate().alpha(0).setStartDelay(600).setDuration(300).start();
         }
         action.run();
+    }
+
+    // Without a camera the Helmet pad is dimmed (a tap on it says why).
+    private void helmetReady(boolean ready) {
+        helmet.setEnabled(ready);
+        ViewGroup g = (ViewGroup) helmet;
+        for (int i = 0; i < g.getChildCount(); i++) g.getChildAt(i).setAlpha(ready ? 1 : 0.4f);
+    }
+
+    // The pad under a finger gives way at once (before the tap or hold fires), and comes back on release.
+    private View pressed;
+
+    private void press(View pad) {
+        release();
+        if (pad == null) return;
+        pressed = pad;
+        pad.animate().cancel();
+        pad.animate().scaleX(0.96f).scaleY(0.96f).setDuration(100).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+    }
+
+    private void release() {
+        if (pressed == null) return;
+        pressed.animate().scaleX(1).scaleY(1).setDuration(160).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        pressed = null;
+    }
+
+    // Things that come and go on the picture (status, thumbnail, song panel) fade rather than blink:
+    // in a little slower than out, so news is noticed and leaves quietly.
+    private void appear(View v) {
+        if (v.getVisibility() == View.VISIBLE && v.getAlpha() == 1) return;
+        v.animate().cancel();
+        if (v.getVisibility() != View.VISIBLE) {
+            v.setAlpha(0);
+            v.setScaleX(0.96f);
+            v.setScaleY(0.96f);
+            v.setVisibility(View.VISIBLE);
+        }
+        v.animate().alpha(1).scaleX(1).scaleY(1).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+    }
+
+    private void disappear(View v) {
+        if (v.getVisibility() != View.VISIBLE) return;
+        v.animate().cancel();
+        v.animate().alpha(0).setDuration(140).withEndAction(() -> {
+            v.setVisibility(View.GONE);
+            v.setAlpha(1);
+        }).start();
     }
 
     // Edges layout: a tap anywhere on the picture fires the nearest pad.
@@ -740,6 +791,8 @@ public class LiveActivity extends AppCompatActivity {
                     steps = 0;
                     removeCallbacks(held);
                     heldPad = nearest(x0, y0);
+                    float fx = x0 / getWidth(), fy = y0 / getHeight();
+                    if (!(fx > 0.3f && fx < 0.7f && fy > 0.25f && fy < 0.75f) && !hidden) press(heldPad); // not the hide-mode middle
                     if (heldPad == phonePad || (heldPad == helmet && cam != null && helmet.isEnabled())) postDelayed(held, 450);
                     return false;
                 case android.view.MotionEvent.ACTION_MOVE:
@@ -758,11 +811,19 @@ public class LiveActivity extends AppCompatActivity {
                         while (steps < want) volume(android.media.AudioManager.ADJUST_RAISE, ++steps);
                         while (steps > want) volume(android.media.AudioManager.ADJUST_LOWER, --steps);
                     }
-                    if (kind != NONE) removeCallbacks(held);
+                    if (kind != NONE) {
+                        removeCallbacks(held);
+                        if (kind != HELD) release(); // a gesture, not a tap
+                    }
                     return kind != NONE;
                 case android.view.MotionEvent.ACTION_UP:
                     removeCallbacks(held);
+                    release();
                     if (kind == SEEK) seekEnd();
+                    return kind != NONE;
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    removeCallbacks(held);
+                    release();
                     return kind != NONE;
                 default:
                     removeCallbacks(held);
@@ -821,15 +882,17 @@ public class LiveActivity extends AppCompatActivity {
             songPanel.setVisibility(View.GONE);
             return;
         }
-        songPanel.setVisibility(View.VISIBLE);
+        appear(songPanel);
         main.postDelayed(hideSongPanel, ms);
     }
 
     private final Runnable hideSongPanel = () -> {
         if (songPanel == null) return;
-        songPanel.setVisibility(View.GONE);
-        seekBar.setVisibility(View.GONE);
-        seekTime.setVisibility(View.GONE);
+        disappear(songPanel);
+        main.postDelayed(() -> { // the bar and times once the panel has gone
+            seekBar.setVisibility(View.GONE);
+            seekTime.setVisibility(View.GONE);
+        }, 160);
     };
 
     // Hide mode: only the picture (and the song panel when it has news); the pads still work.
@@ -864,7 +927,7 @@ public class LiveActivity extends AppCompatActivity {
     // A short note in the status pill, gone 1.5 s after the last one.
     private void brief(String text) {
         status.setText(text);
-        status.setVisibility(View.VISIBLE);
+        appear(status);
         status.setBackground(pill(0xCC000000));
         main.removeCallbacks(hideStatus);
         main.removeCallbacks(afterBrief);
@@ -1180,7 +1243,7 @@ public class LiveActivity extends AppCompatActivity {
 
     // The status line: hidden while all is well ("Live"); photo and lens news for 3 s; anything else
     // (connecting, camera lost) stays, in amber, until it changes.
-    private final Runnable hideStatus = () -> status.setVisibility(View.GONE);
+    private final Runnable hideStatus = () -> disappear(status);
 
     private void say(String text) {
         main.post(() -> show(text));
@@ -1192,10 +1255,10 @@ public class LiveActivity extends AppCompatActivity {
         main.removeCallbacks(afterBrief);
         if (text.equals("Live")) {
             lasting = null;
-            status.setVisibility(View.GONE);
+            disappear(status);
             return;
         }
-        status.setVisibility(View.VISIBLE);
+        appear(status);
         boolean news = text.contains("photo") || text.startsWith("Lens") || text.startsWith("Remote");
         if (!news) lasting = text;
         status.setBackground(pill(news ? 0xCC000000 : 0xE6B45309));
@@ -1214,14 +1277,16 @@ public class LiveActivity extends AppCompatActivity {
         main.post(() -> {
             View f = camFlash != null ? camFlash : flash; // the camera screen, when open
             if (f == null) return;
-            f.setAlpha(0.8f);
-            f.animate().alpha(0).setDuration(350).start();
+            // Softer than a full white: at night a bright flash in the corner of the eye dazzles.
+            f.animate().cancel();
+            f.setAlpha(0.6f);
+            f.animate().alpha(0).setDuration(300).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
         });
     }
 
     // A photo is saved: a small copy in the corner of the picture for 4 s.
     private final Runnable hideThumb = () -> {
-        if (thumb != null) thumb.setVisibility(View.GONE);
+        if (thumb != null) disappear(thumb);
     };
 
     // Two photos of one moment (the DC-1's front and rear) as one thumbnail, one above the other.
@@ -1283,7 +1348,7 @@ public class LiveActivity extends AppCompatActivity {
                 camThumb.animate().scaleX(1).scaleY(1).setDuration(200).start();
                 return;
             }
-            thumb.setVisibility(View.VISIBLE);
+            appear(thumb);
             main.removeCallbacks(hideThumb);
             main.postDelayed(hideThumb, 4000);
         });
@@ -1387,7 +1452,7 @@ public class LiveActivity extends AppCompatActivity {
             cam = null;
             h68 = null;
             network = null;
-            helmet.setEnabled(false);
+            helmetReady(false);
             lensBtn.setEnabled(false);
             stopVideo();
             say(!CameraLink.notFound() ? "Camera Wi-Fi lost, rejoining…"
@@ -1459,7 +1524,7 @@ public class LiveActivity extends AppCompatActivity {
             }
             main.post(() -> {
                 if (cam != c) return;
-                helmet.setEnabled(true);
+                helmetReady(true);
                 lensBtn.setContentDescription("Switch lens (now " + lensLabel().substring(6) + ")");
                 lensBtn.setEnabled(lens >= 0);
             });
@@ -2020,7 +2085,7 @@ public class LiveActivity extends AppCompatActivity {
             }
             main.post(() -> {
                 if (h68 != h) return;
-                helmet.setEnabled(true);
+                helmetReady(true);
                 startH68Stream();
             });
             say("Live");
