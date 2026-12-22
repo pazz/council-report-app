@@ -218,6 +218,19 @@ export function SettingsView() {
               </label>
               <label className="line">
                 <span>
+                  Tap with buttons hidden
+                  <small>Hide or show them with a tap in the middle</small>
+                </span>
+                <select
+                  value={live.hiddenTaps}
+                  onChange={(e) => setLiveOption({ hiddenTaps: e.target.value as LiveOptions['hiddenTaps'] })}
+                >
+                  <option value="show">Shows the buttons</option>
+                  <option value="fire">Presses the nearest one</option>
+                </select>
+              </label>
+              <label className="line">
+                <span>
                   Show song name
                   <small>After a new song or play</small>
                 </span>

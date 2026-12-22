@@ -12,6 +12,7 @@ export interface LiveOptions {
   startInLive: boolean // open the live view when the app starts
   upright: 'sides' | 'rows' // upright: pads at the sides (full height) or in rows at top and bottom
   songSeconds: number // how long the song name shows after a change; 0 never
+  hiddenTaps: 'show' | 'fire' // buttons hidden: a tap shows them again, or fires the nearest one unseen
 }
 interface Dc1Plugin {
   openLive(): Promise<void>

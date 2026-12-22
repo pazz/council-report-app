@@ -25,7 +25,7 @@ public class Dc1Plugin extends Plugin {
         call.resolve();
     }
 
-    /** The live view's options (Settings): startInLive (default true), upright (sides or rows) and songSeconds (how long the song name shows after a change; 0 never; default 10). */
+    /** The live view's options (Settings): startInLive (default true), upright (sides or rows) and songSeconds (how long the song name shows after a change; 0 never; default 10) and hiddenTaps (with the buttons hidden, a tap "show"s them, default, or "fire"s the nearest one). */
     @PluginMethod
     public void getLiveOptions(PluginCall call) {
         android.content.SharedPreferences p = getContext().getSharedPreferences("live", android.content.Context.MODE_PRIVATE);
@@ -33,6 +33,7 @@ public class Dc1Plugin extends Plugin {
         o.put("startInLive", p.getBoolean("startInLive", true));
         o.put("songSeconds", p.getInt("songSeconds", 10));
         o.put("upright", p.getString("upright", "sides"));
+        o.put("hiddenTaps", p.getString("hiddenTaps", "show"));
         call.resolve(o);
     }
 
@@ -43,6 +44,8 @@ public class Dc1Plugin extends Plugin {
         if (start != null) e.putBoolean("startInLive", start);
         String upright = call.getString("upright");
         if ("sides".equals(upright) || "rows".equals(upright)) e.putString("upright", upright);
+        String taps = call.getString("hiddenTaps");
+        if ("show".equals(taps) || "fire".equals(taps)) e.putString("hiddenTaps", taps);
         Integer seconds = call.getInt("songSeconds");
         if (seconds != null && seconds >= 0 && seconds <= 60) e.putInt("songSeconds", seconds);
         e.apply();

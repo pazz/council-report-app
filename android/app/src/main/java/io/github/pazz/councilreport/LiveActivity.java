@@ -140,6 +140,9 @@ public class LiveActivity extends AppCompatActivity {
     // The song panel (name, and a bar and times while seeking), shown for a while after the song
     // changes or starts; and hide mode, where a tap in the middle hides or shows the pads.
     private boolean hidden, rowsMode;
+    // With the pads hidden, a tap only shows them again (default), or fires the nearest one unseen
+    // (pref "hiddenTaps": show or fire). Swipes work either way.
+    private boolean hiddenFire;
     private int songSeconds;
     private LinearLayout songPanel;
     private android.widget.ProgressBar seekBar;
@@ -158,6 +161,7 @@ public class LiveActivity extends AppCompatActivity {
         android.content.SharedPreferences prefs = getSharedPreferences("live", MODE_PRIVATE);
         songSeconds = prefs.getInt("songSeconds", 10);
         hidden = prefs.getBoolean("hidden", false);
+        hiddenFire = prefs.getString("hiddenTaps", "show").equals("fire");
         shown.clear();
         songPanel = null;
         pads.clear();
@@ -776,6 +780,7 @@ public class LiveActivity extends AppCompatActivity {
             if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && kind == NONE) {
                 float fx = e.getX() / getWidth(), fy = e.getY() / getHeight();
                 if (fx > 0.3f && fx < 0.7f && fy > 0.25f && fy < 0.75f) toggleHidden();
+                else if (hidden && !hiddenFire) toggleHidden();
                 else tapNearest(e.getX(), e.getY());
             }
             return true;
@@ -793,6 +798,7 @@ public class LiveActivity extends AppCompatActivity {
                     heldPad = nearest(x0, y0);
                     float fx = x0 / getWidth(), fy = y0 / getHeight();
                     if (!(fx > 0.3f && fx < 0.7f && fy > 0.25f && fy < 0.75f) && !hidden) press(heldPad); // not the hide-mode middle
+                    if (hidden && !hiddenFire) heldPad = null; // hidden pads only come back
                     if (heldPad == phonePad || (heldPad == helmet && cam != null && helmet.isEnabled())) postDelayed(held, 450);
                     return false;
                 case android.view.MotionEvent.ACTION_MOVE:
